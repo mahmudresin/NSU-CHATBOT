@@ -103,3 +103,36 @@ def test_upload_validation_blocks_unsafe_files():
     with pytest.raises(ValueError):
         validate_file("huge.pdf", 25 * 1024 * 1024, max_mb=20)
     validate_file("policy.pdf", 1024, max_mb=20)
+
+
+def test_openai_compatible_stream_line_parsing():
+    from app.services.ollama_service import _parse_stream_line
+
+    delta, err, done = _parse_stream_line('data: {"choices":[{"delta":{"content":"Hello "}}]}', is_openai=True)
+    assert delta == "Hello "
+    assert err is None
+    assert done is False
+
+    delta2, err2, done2 = _parse_stream_line("data: [DONE]", is_openai=True)
+    assert delta2 is None
+    assert err2 is None
+    assert done2 is True
+
+
+def test_ollama_stream_line_parsing():
+    from app.services.ollama_service import _parse_stream_line
+
+    delta, err, done = _parse_stream_line('{"message":{"content":"Hi"},"done":false}', is_openai=False)
+    assert delta == "Hi"
+    assert err is None
+    assert done is False
+
+
+def test_provider_urls_for_groq():
+    from app.core.config import Settings
+
+    s = Settings(OLLAMA_MODE="groq", OLLAMA_API_KEY="gsk_test", OLLAMA_MODEL="llama-3.3-70b-versatile")
+    assert s.is_openai_compatible is True
+    assert s.ollama_chat_url == "https://api.groq.com/openai/v1/chat/completions"
+    assert s.ollama_tags_url == "https://api.groq.com/openai/v1/models"
+    assert s.ollama_headers["Authorization"] == "Bearer gsk_test"

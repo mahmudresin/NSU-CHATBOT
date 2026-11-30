@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatArea } from "@/components/chat/ChatArea";
 import { useAppStore } from "@/lib/store";
@@ -10,6 +10,11 @@ import { AnimatePresence, motion } from "framer-motion";
 
 export function AppShell() {
   const { sidebarOpen, setHealth, setSidebarOpen } = useAppStore();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Health check on mount and every 30s
   useEffect(() => {
@@ -32,6 +37,10 @@ export function AppShell() {
     const interval = setInterval(check, 30000);
     return () => clearInterval(interval);
   }, [setHealth]);
+
+  if (!mounted) {
+    return <div className="flex h-screen w-screen overflow-hidden bg-background" />;
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background">

@@ -6,6 +6,6 @@ if not exist .env.local (
 )
 if not exist node_modules (
     echo Installing dependencies...
-    npm install
+    call npm.cmd install
 )
-npm run dev
+call npm.cmd run dev

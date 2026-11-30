@@ -164,12 +164,20 @@ export const useAppStore = create<AppState>()(
           ? persisted.conversations.map((conv) => ({
               ...conv,
               messages: Array.isArray(conv.messages)
-                ? conv.messages.map((msg) => ({
-                    ...msg,
-                    content: typeof msg.content === "string" ? msg.content : String(msg.content ?? ""),
-                    isStreaming: false,
-                    error: msg.error ? formatErrorMessage(msg.error) : undefined,
-                  }))
+                ? conv.messages.map((msg) => {
+                    const content = typeof msg.content === "string" ? msg.content : String(msg.content ?? "");
+                    const normalizedError = msg.error
+                      ? formatErrorMessage(msg.error)
+                      : msg.role === "assistant" && !content.trim()
+                        ? "No response received from AI. Click Retry to try again."
+                        : undefined;
+                    return {
+                      ...msg,
+                      content,
+                      isStreaming: false,
+                      error: normalizedError,
+                    };
+                  })
                 : [],
             }))
           : currentState.conversations;

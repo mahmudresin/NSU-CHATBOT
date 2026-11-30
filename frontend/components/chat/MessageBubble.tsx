@@ -108,6 +108,25 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : isStreaming && !message.content ? (
             <TypingIndicator />
+          ) : !message.content.trim() ? (
+            <div className="flex items-start gap-2.5 text-destructive">
+              <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <div className="font-medium text-sm mb-1">No response received</div>
+                <div className="text-xs opacity-90 mb-2">
+                  The backend did not return a reply. Check that the backend server is running and retry.
+                </div>
+                {isLast && (
+                  <button
+                    onClick={onRegenerate}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border border-destructive/30 hover:bg-destructive/10 transition-colors"
+                  >
+                    <RefreshCw size={11} />
+                    Retry
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <div className="chat-message-content">
               <ReactMarkdown

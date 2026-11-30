@@ -59,12 +59,21 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
     stream: true,
   });
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-    signal: opts.signal,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      signal: opts.signal,
+    });
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
+    opts.onError?.("Cannot reach the NSU AI backend. Make sure it is running on http://localhost:8000.");
+    return;
+  }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -80,6 +89,8 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
 
   const decoder = new TextDecoder();
   let buffer = "";
+  let doneCalled = false;
+  let errorCalled = false;
 
   try {
     while (true) {
@@ -105,9 +116,11 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
               opts.onDelta?.(event.content || "");
               break;
             case "done":
+              doneCalled = true;
               opts.onDone?.();
               break;
             case "error":
+              errorCalled = true;
               opts.onError?.(event.message || "Unknown error from AI");
               break;
           }
@@ -116,9 +129,14 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
         }
       }
     }
+    if (!doneCalled && !errorCalled) {
+      opts.onDone?.();
+    }
   } catch (err: unknown) {
     if (err instanceof Error && err.name !== "AbortError") {
       opts.onError?.(err.message);
+    } else if (err instanceof Error && err.name === "AbortError") {
+      throw err;
     }
   } finally {
     reader.releaseLock();

@@ -36,8 +36,12 @@ const CATEGORIES = ["general", "academic", "policy", "calendar", "admissions", "
 
 export function AdminPanel() {
   const { adminKey, setAdminKey } = useAppStore();
-  const [inputKey, setInputKey] = useState(adminKey);
+  const [inputKey, setInputKey] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
+
+  useEffect(() => {
+    if (adminKey) setInputKey(adminKey);
+  }, [adminKey]);
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(false);

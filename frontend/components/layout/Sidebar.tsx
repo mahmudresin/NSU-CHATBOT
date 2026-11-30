@@ -449,7 +449,7 @@ export function Sidebar() {
               health.ollama_connected ? "bg-green-500" : "bg-red-500"
             )} />
             <span className="truncate">
-              {health.ollama_connected ? `${health.model}` : "Ollama Offline"}
+              {health.ollama_connected ? `${health.model}` : "AI Offline"}
             </span>
           </div>
         )}

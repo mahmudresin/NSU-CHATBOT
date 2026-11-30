@@ -3,7 +3,7 @@
 import React, { useRef, useEffect, useCallback, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { streamChat } from "@/lib/api";
-import { generateId } from "@/lib/utils";
+import { formatErrorMessage, generateId } from "@/lib/utils";
 import { WelcomeScreen } from "@/components/chat/WelcomeScreen";
 import { MessageList } from "@/components/chat/MessageList";
 import { ChatInput } from "@/components/chat/ChatInput";
@@ -129,9 +129,13 @@ export function ChatArea() {
             setIsGenerating(false);
           },
         });
-      } catch {
+      } catch (err: unknown) {
+        const isAbort = err instanceof Error && err.name === "AbortError";
         updateMessage(convId!, streamingMsgId, {
           content: fullContent || "",
+          error: isAbort
+            ? fullContent ? undefined : "Generation stopped."
+            : formatErrorMessage(err, "Cannot reach the NSU AI backend. Make sure it is running."),
           isStreaming: false,
         });
         setIsGenerating(false);
@@ -169,7 +173,7 @@ export function ChatArea() {
   return (
     <div className="flex flex-col h-full">
       <TopBar />
-      {showBanner && <ConnectionBanner message={health?.message} />}
+      {showBanner && <ConnectionBanner message={health?.message} mode={health?.ollama_mode} />}
 
       <div className="flex-1 overflow-y-auto">
         {showWelcome ? (

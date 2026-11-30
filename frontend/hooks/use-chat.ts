@@ -4,7 +4,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { streamChat } from "@/lib/api";
-import { generateId } from "@/lib/utils";
+import { formatErrorMessage, generateId } from "@/lib/utils";
 
 export function useChat() {
   const {
@@ -82,8 +82,15 @@ export function useChat() {
             setIsGenerating(false);
           },
         });
-      } catch {
-        updateMessage(convId!, streamingMsgId, { content: full || "", isStreaming: false });
+      } catch (err: unknown) {
+        const isAbort = err instanceof Error && err.name === "AbortError";
+        updateMessage(convId!, streamingMsgId, {
+          content: full || "",
+          error: isAbort
+            ? full ? undefined : "Generation stopped."
+            : formatErrorMessage(err, "Cannot reach the NSU AI backend. Make sure it is running."),
+          isStreaming: false,
+        });
         setIsGenerating(false);
       }
     },
