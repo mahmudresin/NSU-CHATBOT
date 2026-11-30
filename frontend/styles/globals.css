@@ -1,0 +1,217 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Hind+Siliguri:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import 'katex/dist/katex.min.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Light theme — warm ivory / navy */
+    --background: 40 30% 97%;
+    --foreground: 220 40% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 40% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 40% 13%;
+    --primary: 174 60% 40%;       /* teal */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 20% 94%;
+    --secondary-foreground: 220 40% 20%;
+    --muted: 220 15% 94%;
+    --muted-foreground: 220 15% 50%;
+    --accent: 174 60% 40%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 15% 90%;
+    --input: 220 15% 90%;
+    --ring: 174 60% 40%;
+    --radius: 0.5rem;
+    
+    /* Sidebar */
+    --sidebar-bg: 220 35% 12%;
+    --sidebar-fg: 220 20% 85%;
+    --sidebar-muted: 220 15% 60%;
+    --sidebar-border: 220 30% 20%;
+    --sidebar-hover: 220 30% 20%;
+    --sidebar-active: 174 60% 40%;
+  }
+
+  .dark {
+    --background: 220 30% 9%;
+    --foreground: 220 15% 93%;
+    --card: 220 25% 12%;
+    --card-foreground: 220 15% 93%;
+    --popover: 220 25% 12%;
+    --popover-foreground: 220 15% 93%;
+    --primary: 174 60% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 20% 18%;
+    --secondary-foreground: 220 15% 85%;
+    --muted: 220 20% 18%;
+    --muted-foreground: 220 15% 55%;
+    --accent: 174 60% 42%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 20% 20%;
+    --input: 220 20% 20%;
+    --ring: 174 60% 42%;
+    
+    --sidebar-bg: 220 35% 7%;
+    --sidebar-fg: 220 20% 82%;
+    --sidebar-muted: 220 15% 55%;
+    --sidebar-border: 220 30% 15%;
+    --sidebar-hover: 220 25% 15%;
+    --sidebar-active: 174 60% 40%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-inter), 'Inter', system-ui, sans-serif;
+  }
+
+  :lang(bn), .font-bengali {
+    font-family: var(--font-hind-siliguri), 'Hind Siliguri', sans-serif;
+  }
+
+  /* Scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/40;
+  }
+}
+
+@layer components {
+  /* Chat message styles */
+  .chat-message-content {
+    @apply text-sm leading-relaxed;
+    
+    h1, h2, h3, h4, h5, h6 {
+      @apply font-semibold mt-4 mb-2 first:mt-0;
+    }
+    h1 { @apply text-lg; }
+    h2 { @apply text-base; }
+    h3 { @apply text-sm; }
+
+    p { @apply mb-3 last:mb-0; }
+    
+    ul, ol {
+      @apply mb-3 pl-5 space-y-1;
+    }
+    ul { @apply list-disc; }
+    ol { @apply list-decimal; }
+    
+    li { @apply leading-relaxed; }
+    
+    code:not(pre code) {
+      @apply bg-muted text-foreground text-xs font-mono px-1.5 py-0.5 rounded;
+    }
+    
+    pre {
+      @apply bg-navy-950 dark:bg-black/50 text-gray-100 rounded-lg overflow-x-auto my-3;
+      
+      code {
+        @apply bg-transparent text-inherit font-mono text-xs leading-relaxed;
+      }
+    }
+    
+    blockquote {
+      @apply border-l-2 border-primary/40 pl-4 italic text-muted-foreground my-3;
+    }
+    
+    table {
+      @apply w-full border-collapse my-3 text-sm;
+      
+      th {
+        @apply bg-muted font-medium text-left px-3 py-2 border border-border;
+      }
+      td {
+        @apply px-3 py-2 border border-border;
+      }
+    }
+    
+    a {
+      @apply text-primary underline underline-offset-2 hover:no-underline;
+    }
+    
+    hr {
+      @apply border-border my-4;
+    }
+    
+    strong { @apply font-semibold; }
+    em { @apply italic; }
+  }
+
+  /* Typing indicator */
+  .typing-dot {
+    @apply w-1.5 h-1.5 rounded-full bg-muted-foreground/60;
+    animation: typingBounce 1.4s ease-in-out infinite;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  
+  @keyframes typingBounce {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-4px); }
+  }
+
+  /* Sidebar sidebar styles */
+  .sidebar {
+    background: hsl(var(--sidebar-bg));
+    color: hsl(var(--sidebar-fg));
+    border-right: 1px solid hsl(var(--sidebar-border));
+  }
+
+  .sidebar-item {
+    @apply flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors cursor-pointer;
+    color: hsl(var(--sidebar-fg));
+    
+    &:hover {
+      background: hsl(var(--sidebar-hover));
+    }
+    
+    &.active {
+      background: hsl(var(--sidebar-active) / 0.2);
+      color: hsl(var(--sidebar-active));
+    }
+  }
+
+  /* Glass subtle effect for input area */
+  .input-glass {
+    @apply bg-background/95 backdrop-blur-sm;
+  }
+}
+
+/* KaTeX math rendering */
+.katex-display {
+  @apply overflow-x-auto py-2;
+}
+
+/* Code syntax highlighting tweaks */
+.hljs {
+  @apply bg-transparent !important;
+}
