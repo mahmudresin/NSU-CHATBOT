@@ -36,12 +36,12 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
           transition={{ delay: 0.1, duration: 0.4 }}
           className="flex justify-center mb-6"
         >
-          <div className="relative w-20 h-20">
+          <div className="relative w-20 h-20 rounded-2xl bg-card border border-border shadow-soft p-2">
             <Image
               src="/brand/nsu-logo.png"
               alt="NSU Logo"
               fill
-              className="object-contain"
+              className="object-contain p-1.5"
               priority
             />
           </div>
@@ -52,10 +52,10 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="text-3xl sm:text-4xl font-semibold text-foreground mb-3 tracking-tight"
+          className="text-3xl sm:text-4xl font-bold text-foreground mb-3 tracking-tight"
         >
-          Your University.{" "}
-          <span className="text-primary">Your AI Wingman.</span>
+          Hi, I&apos;m{" "}
+          <span className="text-accent">NSU Wingman.</span>
         </motion.h1>
 
         <motion.p

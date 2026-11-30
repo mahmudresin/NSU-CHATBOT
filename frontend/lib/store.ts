@@ -1,7 +1,7 @@
 // Zustand store for chat conversations and application state
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { generateId, getConversationTitle } from "@/lib/utils";
+import { formatErrorMessage, generateId, getConversationTitle } from "@/lib/utils";
 import type { Conversation, Message, Language, OllamaHealth, FeedbackRating } from "@/types";
 
 interface AppState {
@@ -158,6 +158,27 @@ export const useAppStore = create<AppState>()(
         sidebarOpen: s.sidebarOpen,
         adminKey: s.adminKey,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<AppState> | undefined) ?? {};
+        const conversations = Array.isArray(persisted.conversations)
+          ? persisted.conversations.map((conv) => ({
+              ...conv,
+              messages: Array.isArray(conv.messages)
+                ? conv.messages.map((msg) => ({
+                    ...msg,
+                    content: typeof msg.content === "string" ? msg.content : String(msg.content ?? ""),
+                    isStreaming: false,
+                    error: msg.error ? formatErrorMessage(msg.error) : undefined,
+                  }))
+                : [],
+            }))
+          : currentState.conversations;
+        return {
+          ...currentState,
+          ...persisted,
+          conversations,
+        };
+      },
     }
   )
 );

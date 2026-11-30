@@ -24,6 +24,7 @@ import {
   adminIngestUrl,
   adminUploadDocument,
   adminDeleteDocument,
+  adminReindexDocument,
 } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import { toast } from "@/hooks/use-toast";
@@ -113,6 +114,23 @@ export function AdminPanel() {
     }
   };
 
+  const handleReindex = async (id: number) => {
+    setIngesting(true);
+    try {
+      const res = await adminReindexDocument(adminKey, id);
+      if (res.status === "indexed") {
+        toast({ title: "Document re-indexed", description: `Version ${res.version} (${res.chunk_count} chunks)` });
+      } else {
+        toast({ title: "Re-index failed", description: res.error_message || "Unknown error", variant: "destructive" });
+      }
+      await loadDocuments();
+    } catch (e: unknown) {
+      toast({ title: "Re-index failed", description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setIngesting(false);
+    }
+  };
+
   const statusColor = (s: string) => {
     if (s === "indexed") return "text-green-600 dark:text-green-400";
     if (s === "failed") return "text-red-500";
@@ -163,9 +181,12 @@ export function AdminPanel() {
             </p>
           </div>
 
-          <div className="text-center mt-4">
-            <Link href="/" className="text-sm text-muted-foreground hover:text-foreground flex items-center justify-center gap-1">
-              <ArrowLeft size={13} /> Back to NSU AI
+          <div className="text-center mt-4 flex items-center justify-center gap-4">
+            <Link href="/" className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1">
+              <ArrowLeft size={13} /> Landing Page
+            </Link>
+            <Link href="/chat" className="text-sm text-accent hover:underline">
+              Open Chat →
             </Link>
           </div>
         </motion.div>
@@ -191,13 +212,23 @@ export function AdminPanel() {
             {st?.ollama_connected ? <Wifi size={13} /> : <WifiOff size={13} />}
             {st?.ollama_connected ? `${st.model}` : "AI Offline"}
           </div>
+          <Link href="/chat" className="text-xs text-accent hover:underline">
+            Chat
+          </Link>
           <Link href="/" className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-            <ArrowLeft size={12} /> Back
+            <ArrowLeft size={12} /> Home
           </Link>
         </div>
       </header>
 
       <div className="max-w-5xl mx-auto px-6 py-8 space-y-8">
+        {st?.ollama_error ? (
+          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3 flex items-center gap-3 text-sm text-amber-800 dark:text-amber-300">
+            <AlertCircle size={16} className="flex-shrink-0" />
+            <span>{String(st.ollama_error)}</span>
+          </div>
+        ) : null}
+
         {/* Status Cards */}
         {st && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -366,13 +397,23 @@ export function AdminPanel() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          onClick={() => handleDelete(doc.id)}
-                          className="p-1.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-                          title="Delete document"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => handleReindex(doc.id)}
+                            disabled={ingesting}
+                            className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+                            title="Re-index document"
+                          >
+                            <RefreshCw size={13} />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(doc.id)}
+                            className="p-1.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
+                            title="Delete document"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))

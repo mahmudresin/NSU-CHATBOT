@@ -49,7 +49,7 @@ export function useChat() {
       const history = useAppStore
         .getState()
         .conversations.find((c) => c.id === convId)
-        ?.messages.filter((m) => !m.isStreaming)
+        ?.messages.filter((m) => !m.isStreaming && !m.error && m.content.trim().length > 0)
         .slice(-20)
         .map((m) => ({ role: m.role, content: m.content })) ?? [];
 

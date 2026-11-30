@@ -25,6 +25,18 @@ export function ChatInput({ onSend, isGenerating, onStop }: ChatInputProps) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  React.useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail) {
+        setValue(detail);
+        textareaRef.current?.focus();
+      }
+    };
+    window.addEventListener("nsu-ai-prefill", handler);
+    return () => window.removeEventListener("nsu-ai-prefill", handler);
+  }, []);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();

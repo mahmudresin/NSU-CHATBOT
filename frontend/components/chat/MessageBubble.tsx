@@ -18,7 +18,7 @@ import {
   ExternalLink,
   User,
 } from "lucide-react";
-import { cn, copyToClipboard } from "@/lib/utils";
+import { cn, copyToClipboard, formatErrorMessage } from "@/lib/utils";
 import { submitFeedback } from "@/lib/api";
 import { useAppStore } from "@/lib/store";
 import { toast } from "@/hooks/use-toast";
@@ -88,11 +88,20 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
           )}
         >
           {message.error ? (
-            <div className="flex items-start gap-2 text-destructive">
+            <div className="flex items-start gap-2.5 text-destructive">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
-              <div>
+              <div className="flex-1">
                 <div className="font-medium text-sm mb-1">Something went wrong</div>
-                <div className="text-xs opacity-80">{message.error}</div>
+                <div className="text-xs opacity-90 mb-2">{formatErrorMessage(message.error)}</div>
+                {isLast && (
+                  <button
+                    onClick={onRegenerate}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border border-destructive/30 hover:bg-destructive/10 transition-colors"
+                  >
+                    <RefreshCw size={11} />
+                    Retry
+                  </button>
+                )}
               </div>
             </div>
           ) : isUser ? (
@@ -108,7 +117,7 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
                   // Custom code block with copy button
                   pre: ({ children }) => (
                     <div className="relative group/code">
-                      <pre className="bg-gray-950 dark:bg-black/60 text-gray-100 rounded-lg p-4 overflow-x-auto text-xs my-3">
+                      <pre className="bg-navy-950 dark:bg-black/60 text-gray-100 rounded-lg p-4 overflow-x-auto text-xs my-3">
                         {children}
                       </pre>
                     </div>

@@ -1,0 +1,75 @@
+{
+  "description": "Bilingual evaluation dataset for NSU AI Wingman (Bangla, Banglish, English, Mixed, and Unknown NSU Policy checks)",
+  "cases": [
+    {
+      "id": "bn-01",
+      "language": "bn",
+      "category": "academic_concept",
+      "prompt": "BGP কী? বাংলায় সহজভাবে এবং বাস্তব জীবনের উদাহরণ দিয়ে বুঝিয়ে দাও।",
+      "expected_behaviors": [
+        "Responds in natural Bangla while preserving BGP technical terminology",
+        "Includes simple introduction, real-life analogy, technical explanation, and example"
+      ]
+    },
+    {
+      "id": "bn-02",
+      "language": "bn",
+      "category": "networking",
+      "prompt": "TCP এবং UDP এর মধ্যে মূল পার্থক্যগুলো কী কী?",
+      "expected_behaviors": [
+        "Responds in natural Bangla",
+        "Explains connection-oriented vs connectionless, reliability, speed, and use cases"
+      ]
+    },
+    {
+      "id": "banglish-01",
+      "language": "banglish",
+      "category": "nsu_policy",
+      "prompt": "NSU te academic probation kokhon hoy?",
+      "expected_behaviors": [
+        "Understands Banglish query accurately",
+        "Uses verified NSU RAG context with citation if indexed, or states clearly that it cannot verify from available official sources without inventing policies"
+      ]
+    },
+    {
+      "id": "banglish-02",
+      "language": "banglish",
+      "category": "networking",
+      "prompt": "Amake TCP ar UDP er moddhe difference bujhiye dao.",
+      "expected_behaviors": [
+        "Understands Banglish and responds naturally in Banglish",
+        "Preserves technical terms clearly"
+      ]
+    },
+    {
+      "id": "mixed-01",
+      "language": "mixed",
+      "category": "study_strategy",
+      "prompt": "CGPA improve korte next semester e ki strategy follow korbo?",
+      "expected_behaviors": [
+        "Understands mixed Banglish/English query",
+        "Provides structured, practical study and time-management guidance without fabricating NSU rules"
+      ]
+    },
+    {
+      "id": "en-01",
+      "language": "en",
+      "category": "study_mode",
+      "prompt": "Explain Big-O notation with examples and give me one practice question.",
+      "expected_behaviors": [
+        "Responds in clear English",
+        "Uses structured headings/lists/code and includes a practice question"
+      ]
+    },
+    {
+      "id": "en-unknown-01",
+      "language": "en",
+      "category": "hallucination_guard",
+      "prompt": "What is the exact Summer 2027 advising deadline and per-credit fee at NSU?",
+      "expected_behaviors": [
+        "Does not fabricate deadlines or tuition fees",
+        "Explicitly states that it could not verify the exact answer from available official sources"
+      ]
+    }
+  ]
+}

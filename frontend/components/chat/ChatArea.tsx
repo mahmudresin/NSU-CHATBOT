@@ -39,6 +39,16 @@ export function ChatArea() {
     scrollToBottom(false);
   }, [messages.length, scrollToBottom]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    if (q) {
+      window.dispatchEvent(new CustomEvent("nsu-ai-prefill", { detail: q }));
+      window.history.replaceState({}, "", "/chat");
+    }
+  }, []);
+
   const handleSend = useCallback(
     async (content: string) => {
       if (!content.trim() || isGenerating) return;
@@ -76,7 +86,7 @@ export function ChatArea() {
       const historyMessages = useAppStore
         .getState()
         .conversations.find((c) => c.id === convId)
-        ?.messages.filter((m) => !m.isStreaming)
+        ?.messages.filter((m) => !m.isStreaming && !m.error && m.content.trim().length > 0)
         .slice(-20) // keep last 20 for context
         .map((m) => ({ role: m.role, content: m.content })) ?? [];
 

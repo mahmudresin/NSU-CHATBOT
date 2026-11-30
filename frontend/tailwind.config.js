@@ -15,22 +15,20 @@ module.exports = {
         mono: ["JetBrains Mono", "Fira Code", "monospace"],
       },
       colors: {
-        // Brand palette
-        ivory: {
-          50: "#fdfcf9",
-          100: "#faf8f3",
-          200: "#f5f0e8",
-          300: "#ede5d5",
-        },
+        // Brand palette — NSU Navy & Sky Blue
         navy: {
-          800: "#1a2340",
-          900: "#111827",
-          950: "#0a0f1c",
+          700: "#17347A",
+          800: "#0E245E",
+          900: "#0B1D4A",
+          950: "#081126",
         },
-        teal: {
-          400: "#2dd4bf",
-          500: "#14b8a6",
-          600: "#0d9488",
+        nsuBlue: {
+          50: "#F4F8FF",
+          100: "#E6F0FE",
+          200: "#CCE0FD",
+          400: "#3BA4F5",
+          500: "#1689D8",
+          600: "#0E6EB8",
         },
         // Semantic tokens (via CSS variables)
         background: "hsl(var(--background))",

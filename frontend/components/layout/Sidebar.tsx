@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { motion } from "framer-motion";
+import Link from "next/link";
 import {
   Plus,
   MessageSquare,
@@ -12,18 +12,20 @@ import {
   Sun,
   Moon,
   Monitor,
-  ChevronRight,
   Trash2,
   Pencil,
   Search,
   GraduationCap,
   ShieldCheck,
   X,
+  ExternalLink,
+  Sparkles,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAppStore } from "@/lib/store";
+import { getDocuments } from "@/lib/api";
 import { cn, formatTime, truncateText } from "@/lib/utils";
-import type { Language } from "@/types";
+import type { Document, Language } from "@/types";
 
 const LANGUAGE_OPTIONS: { value: Language; label: string; flag: string }[] = [
   { value: "auto", label: "Auto", flag: "🌐" },
@@ -32,11 +34,18 @@ const LANGUAGE_OPTIONS: { value: Language; label: string; flag: string }[] = [
   { value: "banglish", label: "Banglish", flag: "✍️" },
 ];
 
+const STUDY_TOPICS = [
+  { label: "Data Structures & Algorithms", desc: "Trees, Graphs, DP & Big-O" },
+  { label: "Computer Networks", desc: "TCP/UDP, BGP, Routing" },
+  { label: "Mathematics & Calculus", desc: "Step-by-step problem solving" },
+  { label: "Database & SQL", desc: "Normalization, Joins, Indexing" },
+  { label: "Exam Prep & Practice Quiz", desc: "Generate practice questions" },
+];
+
 export function Sidebar() {
   const {
     conversations,
     activeConversationId,
-    sidebarOpen,
     language,
     studyMode,
     health,
@@ -50,10 +59,26 @@ export function Sidebar() {
   } = useAppStore();
 
   const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [activeSection, setActiveSection] = useState<"chat" | "study" | "knowledge" | "settings">("chat");
+  const [knowledgeDocs, setKnowledgeDocs] = useState<Document[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (activeSection !== "knowledge") return;
+    setLoadingDocs(true);
+    getDocuments()
+      .then((docs) => setKnowledgeDocs(docs))
+      .catch(() => setKnowledgeDocs([]))
+      .finally(() => setLoadingDocs(false));
+  }, [activeSection]);
 
   const filteredConversations = conversations.filter((c) =>
     c.title.toLowerCase().includes(searchQuery.toLowerCase())
@@ -63,6 +88,26 @@ export function Sidebar() {
     const id = createConversation();
     setActiveConversation(id);
     setActiveSection("chat");
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  };
+
+  const handleStudyTopicClick = (topic: string) => {
+    setStudyMode(true);
+    const id = createConversation();
+    setActiveConversation(id);
+    setActiveSection("chat");
+    window.dispatchEvent(
+      new CustomEvent("nsu-ai-prefill", {
+        detail: `In Study Mode, help me learn ${topic} with a clear introduction, real-life analogy, and a practice question.`,
+      })
+    );
+    if (window.innerWidth < 768) setSidebarOpen(false);
+  };
+
+  const handleClearAllHistory = () => {
+    if (conversations.length === 0) return;
+    if (!confirm("Clear all conversation history from this browser?")) return;
+    conversations.forEach((c) => deleteConversation(c.id));
   };
 
   const handleRenameStart = (id: string, currentTitle: string) => {
@@ -83,14 +128,15 @@ export function Sidebar() {
     setTheme(themes[(idx + 1) % themes.length]);
   };
 
-  const ThemeIcon = theme === "dark" ? Moon : theme === "system" ? Monitor : Sun;
+  const currentTheme = mounted ? theme || "light" : "light";
+  const ThemeIcon = currentTheme === "dark" ? Moon : currentTheme === "system" ? Monitor : Sun;
 
   return (
     <aside className="sidebar w-[260px] h-full flex flex-col select-none">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-4 border-b border-[hsl(var(--sidebar-border))]">
-        <div className="flex items-center gap-2.5">
-          <div className="relative w-8 h-8 flex-shrink-0">
+        <Link href="/" className="flex items-center gap-2.5 group">
+          <div className="relative w-8 h-8 flex-shrink-0 rounded-md bg-white/95 p-0.5">
             <Image
               src="/brand/nsu-logo.png"
               alt="NSU Logo"
@@ -100,13 +146,14 @@ export function Sidebar() {
             />
           </div>
           <div>
-            <div className="text-sm font-semibold text-[hsl(var(--sidebar-fg))] leading-tight">NSU AI</div>
-            <div className="text-[10px] text-[hsl(var(--sidebar-muted))] leading-tight">Wingman</div>
+            <div className="text-sm font-semibold text-[hsl(var(--sidebar-fg))] group-hover:text-white leading-tight transition-colors">NSU Wingman</div>
+            <div className="text-[10px] text-[hsl(var(--sidebar-muted))] leading-tight">Home · North South University</div>
           </div>
-        </div>
+        </Link>
         <button
           onClick={() => setSidebarOpen(false)}
           className="md:hidden p-1.5 rounded hover:bg-[hsl(var(--sidebar-hover))] text-[hsl(var(--sidebar-muted))] transition-colors"
+          aria-label="Close sidebar"
         >
           <X size={16} />
         </button>
@@ -127,7 +174,7 @@ export function Sidebar() {
       <div className="px-3 pb-2 flex flex-col gap-0.5">
         <SidebarNavItem
           icon={<MessageSquare size={15} />}
-          label="Conversations"
+          label="Chat History"
           active={activeSection === "chat"}
           onClick={() => setActiveSection("chat")}
         />
@@ -136,13 +183,13 @@ export function Sidebar() {
           label="Study Mode"
           active={activeSection === "study"}
           badge={studyMode ? "On" : undefined}
-          onClick={() => { setActiveSection("study"); setStudyMode(!studyMode); }}
+          onClick={() => setActiveSection(activeSection === "study" ? "chat" : "study")}
         />
         <SidebarNavItem
           icon={<Database size={15} />}
           label="NSU Knowledge"
           active={activeSection === "knowledge"}
-          onClick={() => setActiveSection("knowledge")}
+          onClick={() => setActiveSection(activeSection === "knowledge" ? "chat" : "knowledge")}
         />
       </div>
 
@@ -151,7 +198,6 @@ export function Sidebar() {
       {/* Conversation list */}
       {activeSection === "chat" && (
         <div className="flex-1 flex flex-col min-h-0 mt-2">
-          {/* Search */}
           <div className="px-3 pb-2">
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-[hsl(var(--sidebar-hover))]">
               <Search size={13} className="text-[hsl(var(--sidebar-muted))]" />
@@ -164,11 +210,10 @@ export function Sidebar() {
             </div>
           </div>
 
-          {/* Conversations scroll */}
           <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5">
             {filteredConversations.length === 0 ? (
               <div className="text-center text-[hsl(var(--sidebar-muted))] text-xs py-6">
-                {searchQuery ? "No conversations found" : "No conversations yet"}
+                {searchQuery ? "No conversations found" : "No recent conversations"}
               </div>
             ) : (
               filteredConversations.map((conv) => (
@@ -180,7 +225,11 @@ export function Sidebar() {
                       ? "bg-[hsl(var(--sidebar-hover))]"
                       : "hover:bg-[hsl(var(--sidebar-hover)/0.6)]"
                   )}
-                  onClick={() => { setActiveConversation(conv.id); setActiveSection("chat"); }}
+                  onClick={() => {
+                    setActiveConversation(conv.id);
+                    setActiveSection("chat");
+                    if (window.innerWidth < 768) setSidebarOpen(false);
+                  }}
                 >
                   {renamingId === conv.id ? (
                     <input
@@ -210,12 +259,14 @@ export function Sidebar() {
                         <button
                           className="p-1 rounded hover:bg-[hsl(var(--sidebar-hover))] text-[hsl(var(--sidebar-muted))] hover:text-[hsl(var(--sidebar-fg))]"
                           onClick={(e) => { e.stopPropagation(); handleRenameStart(conv.id, conv.title); }}
+                          aria-label="Rename conversation"
                         >
                           <Pencil size={11} />
                         </button>
                         <button
                           className="p-1 rounded hover:bg-destructive/20 text-[hsl(var(--sidebar-muted))] hover:text-destructive"
                           onClick={(e) => { e.stopPropagation(); deleteConversation(conv.id); }}
+                          aria-label="Delete conversation"
                         >
                           <Trash2 size={11} />
                         </button>
@@ -229,9 +280,97 @@ export function Sidebar() {
         </div>
       )}
 
+      {/* Study Mode section */}
+      {activeSection === "study" && (
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+          <button
+            onClick={() => setStudyMode(!studyMode)}
+            className={cn(
+              "w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium transition-colors",
+              studyMode
+                ? "bg-[hsl(var(--sidebar-active)/0.2)] text-[hsl(var(--sidebar-active))]"
+                : "bg-[hsl(var(--sidebar-hover))] text-[hsl(var(--sidebar-fg))]"
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen size={13} />
+              Tutor Mode
+            </span>
+            <span>{studyMode ? "ON" : "OFF"}</span>
+          </button>
+
+          <div className="text-[10px] uppercase tracking-wider text-[hsl(var(--sidebar-muted))] px-1 pt-1">
+            Quick Study Starters
+          </div>
+          <div className="space-y-1.5">
+            {STUDY_TOPICS.map((t) => (
+              <button
+                key={t.label}
+                onClick={() => handleStudyTopicClick(t.label)}
+                className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[hsl(var(--sidebar-hover))] transition-colors"
+              >
+                <div className="text-xs font-medium text-[hsl(var(--sidebar-fg))] flex items-center gap-1.5">
+                  <Sparkles size={11} className="text-[hsl(var(--sidebar-active))]" />
+                  {t.label}
+                </div>
+                <div className="text-[10px] text-[hsl(var(--sidebar-muted))] mt-0.5 pl-4">
+                  {t.desc}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* NSU Knowledge section */}
+      {activeSection === "knowledge" && (
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] uppercase tracking-wider text-[hsl(var(--sidebar-muted))]">
+              Indexed Sources ({knowledgeDocs.length})
+            </span>
+            <Link
+              href="/admin"
+              className="text-[10px] text-[hsl(var(--sidebar-active))] hover:underline flex items-center gap-1"
+            >
+              Manage <ExternalLink size={9} />
+            </Link>
+          </div>
+
+          {loadingDocs ? (
+            <div className="text-xs text-[hsl(var(--sidebar-muted))] py-4 text-center">Loading sources...</div>
+          ) : knowledgeDocs.length === 0 ? (
+            <div className="text-xs text-[hsl(var(--sidebar-muted))] py-4 px-2 text-center space-y-2">
+              <p>No NSU knowledge documents indexed yet.</p>
+              <Link
+                href="/admin"
+                className="inline-block text-[hsl(var(--sidebar-active))] hover:underline"
+              >
+                Add sources in Admin Panel →
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {knowledgeDocs.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="px-2.5 py-2 rounded-md bg-[hsl(var(--sidebar-hover)/0.5)] text-xs"
+                >
+                  <div className="text-[hsl(var(--sidebar-fg))] font-medium truncate">{doc.title}</div>
+                  <div className="flex items-center justify-between text-[10px] text-[hsl(var(--sidebar-muted))] mt-0.5">
+                    <span>{doc.category}</span>
+                    <span>{doc.chunk_count} chunks</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Settings section */}
       {activeSection === "settings" && (
-        <div className="flex-1 px-3 py-3 space-y-4">
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
           <div>
             <div className="text-[10px] uppercase tracking-wider text-[hsl(var(--sidebar-muted))] mb-2 px-1">Language</div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -267,11 +406,25 @@ export function Sidebar() {
               {studyMode ? "Study Mode: ON" : "Study Mode: OFF"}
             </button>
           </div>
+          <div className="pt-2 border-t border-[hsl(var(--sidebar-border))] space-y-1.5">
+            <Link
+              href="/admin"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs text-[hsl(var(--sidebar-fg))] hover:bg-[hsl(var(--sidebar-hover))] transition-colors"
+            >
+              <ShieldCheck size={13} />
+              Knowledge Admin Panel
+            </Link>
+            <button
+              onClick={handleClearAllHistory}
+              disabled={conversations.length === 0}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs text-red-400 hover:bg-destructive/15 disabled:opacity-40 transition-colors"
+            >
+              <Trash2 size={13} />
+              Clear All History
+            </button>
+          </div>
         </div>
       )}
-
-      {/* Spacer for non-chat sections */}
-      {activeSection !== "chat" && <div className="flex-1" />}
 
       {/* Footer */}
       <div className="px-3 pb-3 pt-2 border-t border-[hsl(var(--sidebar-border))] space-y-0.5">
@@ -283,17 +436,21 @@ export function Sidebar() {
         />
         <SidebarNavItem
           icon={<ThemeIcon size={15} />}
-          label={`Theme: ${theme === "system" ? "System" : theme === "dark" ? "Dark" : "Light"}`}
+          label={`Theme: ${currentTheme === "system" ? "System" : currentTheme === "dark" ? "Dark" : "Light"}`}
           onClick={cycleTheme}
         />
-        {/* Connection indicator */}
         {health && (
-          <div className="flex items-center gap-2 px-3 py-2 text-xs text-[hsl(var(--sidebar-muted))]">
+          <div
+            className="flex items-center gap-2 px-3 py-2 text-xs text-[hsl(var(--sidebar-muted))]"
+            title={health.message || (health.ollama_connected ? `Connected (${health.ollama_mode})` : "Disconnected")}
+          >
             <div className={cn(
-              "w-1.5 h-1.5 rounded-full",
+              "w-1.5 h-1.5 rounded-full flex-shrink-0",
               health.ollama_connected ? "bg-green-500" : "bg-red-500"
             )} />
-            {health.ollama_connected ? `${health.model}` : "Disconnected"}
+            <span className="truncate">
+              {health.ollama_connected ? `${health.model}` : "Ollama Offline"}
+            </span>
           </div>
         )}
       </div>

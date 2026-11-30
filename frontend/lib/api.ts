@@ -1,6 +1,7 @@
 // API client — all backend communication goes through here
 // Never exposes Ollama credentials to the browser
 
+import { formatErrorMessage } from "@/lib/utils";
 import type {
   ChatStreamEvent,
   CitationSource,
@@ -27,7 +28,7 @@ async function request<T>(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || `Request failed: ${res.status}`);
+    throw new Error(formatErrorMessage(err?.detail, `Request failed: ${res.status}`));
   }
   return res.json();
 }
@@ -67,7 +68,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    opts.onError?.(err.detail || `Chat failed: ${res.status}`);
+    opts.onError?.(formatErrorMessage(err?.detail, `Chat failed: ${res.status}`));
     return;
   }
 
@@ -171,7 +172,7 @@ export async function adminIngestUrl(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Ingestion failed");
+    throw new Error(formatErrorMessage(err?.detail, "Ingestion failed"));
   }
   return res.json();
 }
@@ -192,7 +193,7 @@ export async function adminUploadDocument(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Upload failed");
+    throw new Error(formatErrorMessage(err?.detail, "Upload failed"));
   }
   return res.json();
 }
@@ -200,6 +201,19 @@ export async function adminUploadDocument(
 export async function adminDeleteDocument(adminKey: string, id: number) {
   return request(`/api/admin/documents/${id}`, {
     method: "DELETE",
+    headers: { "X-Admin-Key": adminKey },
+  });
+}
+
+export async function adminReindexDocument(adminKey: string, id: number) {
+  return request<{
+    document_id: number;
+    status: string;
+    chunk_count: number;
+    version: number;
+    error_message?: string | null;
+  }>(`/api/admin/documents/${id}/reindex`, {
+    method: "POST",
     headers: { "X-Admin-Key": adminKey },
   });
 }

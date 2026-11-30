@@ -1,76 +1,98 @@
-"""RAG service — ChromaDB-based retrieval-augmented generation."""
+"""
+RAG Vector Store — Lightweight numpy + JSON implementation.
+Replaces ChromaDB to avoid onnxruntime cp315 compatibility issues.
+Fully persistent: embeddings saved to disk as .npy + .json files.
+"""
+import json
+import re
 import hashlib
-import os
 from pathlib import Path
 from typing import Optional
-
-import chromadb
-from chromadb.config import Settings as ChromaSettings
 import structlog
+
+import numpy as np
 
 from app.core.config import settings
 
 logger = structlog.get_logger()
 
-CHROMA_PATH = Path("./data/chroma_db")
-COLLECTION_NAME = "nsu_knowledge"
+VECTOR_STORE_DIR = Path("./data/vector_store")
+EMBEDDINGS_FILE = VECTOR_STORE_DIR / "embeddings.npy"
+METADATA_FILE = VECTOR_STORE_DIR / "metadata.json"
+
 TOP_K = 5
-MIN_RELEVANCE_SCORE = 0.3
+MIN_RELEVANCE_SCORE = 0.30
 
 
-def _get_client() -> chromadb.PersistentClient:
-    CHROMA_PATH.mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(
-        path=str(CHROMA_PATH),
-        settings=ChromaSettings(anonymized_telemetry=False),
-    )
-
-
-def _get_collection():
-    client = _get_client()
-    return client.get_or_create_collection(
-        name=COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine"},
-    )
-
-
-def _get_embedder():
-    """Lazy-load sentence transformer for multilingual embeddings."""
-    from sentence_transformers import SentenceTransformer
-    model_name = settings.EMBEDDING_MODEL
-    logger.info("loading_embedding_model", model=model_name)
-    return SentenceTransformer(model_name)
-
+# ---------------------------------------------------------------------------
+# Embedding model (lazy loaded)
+# ---------------------------------------------------------------------------
 
 _embedder = None
 
 
-def get_embedder():
+def _get_embedder():
     global _embedder
     if _embedder is None:
-        _embedder = _get_embedder()
+        from sentence_transformers import SentenceTransformer
+        model_name = settings.EMBEDDING_MODEL
+        logger.info("loading_embedding_model", model=model_name)
+        _embedder = SentenceTransformer(model_name)
     return _embedder
 
 
-def embed_texts(texts: list[str]) -> list[list[float]]:
-    embedder = get_embedder()
-    return embedder.encode(texts, normalize_embeddings=True).tolist()
+def embed_texts(texts: list[str]) -> np.ndarray:
+    """Return L2-normalized embeddings array of shape (N, dim)."""
+    embedder = _get_embedder()
+    vecs = embedder.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+    return np.array(vecs, dtype=np.float32)
 
 
-def chunk_text(text: str, chunk_size: int = 512, overlap: int = 64) -> list[str]:
-    """Split text into overlapping chunks by word boundaries."""
+# ---------------------------------------------------------------------------
+# Persistent store helpers
+# ---------------------------------------------------------------------------
+
+def _load_store() -> tuple[Optional[np.ndarray], list[dict]]:
+    """Load embeddings (N, dim) and metadata list from disk."""
+    if EMBEDDINGS_FILE.exists() and METADATA_FILE.exists():
+        try:
+            embeddings = np.load(str(EMBEDDINGS_FILE))
+            with open(METADATA_FILE, "r", encoding="utf-8") as f:
+                metadata = json.load(f)
+            return embeddings, metadata
+        except Exception as e:
+            logger.warning("vector_store_load_failed", error=str(e))
+    return None, []
+
+
+def _save_store(embeddings: np.ndarray, metadata: list[dict]) -> None:
+    VECTOR_STORE_DIR.mkdir(parents=True, exist_ok=True)
+    np.save(str(EMBEDDINGS_FILE), embeddings)
+    with open(METADATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, ensure_ascii=False, indent=2)
+
+
+# ---------------------------------------------------------------------------
+# Text chunking
+# ---------------------------------------------------------------------------
+
+def chunk_text(text: str, chunk_size: int = 400, overlap: int = 60) -> list[str]:
+    """Split text into overlapping word-boundary chunks."""
     words = text.split()
-    chunks = []
+    chunks: list[str] = []
     start = 0
     while start < len(words):
         end = min(start + chunk_size, len(words))
-        chunk = " ".join(words[start:end])
-        chunks.append(chunk)
+        chunks.append(" ".join(words[start:end]))
         if end == len(words):
             break
         start += chunk_size - overlap
     return chunks
 
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 
 async def ingest_document(
     document_id: int,
@@ -80,28 +102,17 @@ async def ingest_document(
     category: str = "general",
     section: Optional[str] = None,
 ) -> int:
-    """
-    Chunk content, embed it, and store in ChromaDB.
-    Returns the number of chunks stored.
-    """
-    collection = _get_collection()
-
-    # Remove existing chunks for this document
-    try:
-        existing = collection.get(where={"document_id": document_id})
-        if existing["ids"]:
-            collection.delete(ids=existing["ids"])
-    except Exception:
-        pass
+    """Chunk content, embed, and append to the vector store. Returns chunk count."""
+    # Remove existing chunks for this document first
+    await delete_document_chunks(document_id)
 
     chunks = chunk_text(content)
     if not chunks:
         return 0
 
-    embeddings = embed_texts(chunks)
+    new_embeddings = embed_texts(chunks)  # (N, dim)
 
-    ids = [f"doc_{document_id}_chunk_{i}" for i in range(len(chunks))]
-    metadatas = [
+    new_meta = [
         {
             "document_id": document_id,
             "title": title,
@@ -109,58 +120,66 @@ async def ingest_document(
             "category": category,
             "section": section or "",
             "chunk_index": i,
+            "text": chunk,
         }
-        for i in range(len(chunks))
+        for i, chunk in enumerate(chunks)
     ]
 
-    collection.upsert(
-        ids=ids,
-        documents=chunks,
-        embeddings=embeddings,
-        metadatas=metadatas,
-    )
+    existing_emb, existing_meta = _load_store()
 
+    if existing_emb is not None and len(existing_meta) > 0:
+        combined_emb = np.vstack([existing_emb, new_embeddings])
+        combined_meta = existing_meta + new_meta
+    else:
+        combined_emb = new_embeddings
+        combined_meta = new_meta
+
+    _save_store(combined_emb, combined_meta)
     logger.info("document_ingested", doc_id=document_id, chunks=len(chunks))
     return len(chunks)
 
 
 async def retrieve_context(query: str, top_k: int = TOP_K) -> list[dict]:
-    """
-    Retrieve relevant chunks for a query.
-    Returns list of {content, title, source_url, category, score}.
-    """
+    """Semantic search over the vector store. Returns ranked chunks."""
+    embeddings, metadata = _load_store()
+    if embeddings is None or len(metadata) == 0:
+        return []
+
     try:
-        collection = _get_collection()
-        query_embedding = embed_texts([query])[0]
+        query_vec = embed_texts([query])[0]  # (dim,)
 
-        results = collection.query(
-            query_embeddings=[query_embedding],
-            n_results=top_k,
-            include=["documents", "metadatas", "distances"],
-        )
+        # Cosine similarity (embeddings are already L2-normalized)
+        scores = embeddings @ query_vec  # (N,)
 
-        docs = []
-        for doc, meta, dist in zip(
-            results["documents"][0],
-            results["metadatas"][0],
-            results["distances"][0],
-        ):
-            # ChromaDB cosine distance: 0=identical, 2=opposite
-            # Convert to similarity score
-            score = 1 - (dist / 2)
-            if score >= MIN_RELEVANCE_SCORE:
-                docs.append({
-                    "content": doc,
-                    "title": meta.get("title", "NSU Document"),
-                    "source_url": meta.get("source_url") or None,
-                    "category": meta.get("category", "general"),
-                    "section": meta.get("section") or None,
-                    "score": round(score, 3),
-                })
+        # Get top-k indices
+        k = min(top_k, len(scores))
+        top_indices = np.argpartition(scores, -k)[-k:]
+        top_indices = top_indices[np.argsort(scores[top_indices])[::-1]]
 
-        # Sort by score descending
-        docs.sort(key=lambda x: x["score"], reverse=True)
-        return docs
+        results = []
+        seen_docs: set[int] = set()
+        for idx in top_indices:
+            score = float(scores[idx])
+            if score < MIN_RELEVANCE_SCORE:
+                continue
+            meta = metadata[idx]
+            doc_id = meta["document_id"]
+
+            # Deduplicate by document (keep best chunk per doc)
+            if doc_id in seen_docs:
+                continue
+            seen_docs.add(doc_id)
+
+            results.append({
+                "content": meta["text"],
+                "title": meta["title"],
+                "source_url": meta["source_url"] or None,
+                "category": meta["category"],
+                "section": meta["section"] or None,
+                "score": round(score, 3),
+            })
+
+        return results
 
     except Exception as e:
         logger.warning("rag_retrieval_failed", error=str(e))
@@ -168,9 +187,21 @@ async def retrieve_context(query: str, top_k: int = TOP_K) -> list[dict]:
 
 
 async def delete_document_chunks(document_id: int) -> None:
-    """Remove all chunks for a given document from ChromaDB."""
-    collection = _get_collection()
-    existing = collection.get(where={"document_id": document_id})
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
+    """Remove all chunks for a document from the vector store."""
+    embeddings, metadata = _load_store()
+    if embeddings is None or not metadata:
+        return
+
+    keep = [i for i, m in enumerate(metadata) if m["document_id"] != document_id]
+    if len(keep) == len(metadata):
+        return  # nothing to delete
+
+    if keep:
+        new_emb = embeddings[np.array(keep)]
+        new_meta = [metadata[i] for i in keep]
+    else:
+        new_emb = np.zeros((0, embeddings.shape[1]), dtype=np.float32)
+        new_meta = []
+
+    _save_store(new_emb, new_meta)
     logger.info("document_chunks_deleted", doc_id=document_id)

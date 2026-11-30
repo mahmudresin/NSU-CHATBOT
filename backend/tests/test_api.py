@@ -1,6 +1,8 @@
-"""Backend tests."""
+"""Backend API, security, RAG, and error handling tests."""
 import pytest
 from httpx import AsyncClient, ASGITransport
+from unittest.mock import AsyncMock, patch
+
 
 @pytest.fixture(scope="session")
 def anyio_backend():
@@ -8,21 +10,38 @@ def anyio_backend():
 
 
 @pytest.mark.anyio
-async def test_health_endpoint():
+async def test_health_endpoint_no_secrets_leaked():
     from app.main import app
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get("/api/health")
+    with patch("app.api.health.check_connection", new=AsyncMock(return_value=(True, ["gemma4:31b"], None))):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get("/api/health")
     assert resp.status_code == 200
+    body = resp.text
     data = resp.json()
-    assert "ollama_connected" in data
-    assert "model" in data
+    assert data["ollama_connected"] is True
+    assert "api_key" not in body.lower()
+    assert "bearer" not in body.lower()
 
 
 @pytest.mark.anyio
 async def test_admin_requires_auth():
     from app.main import app
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.get("/api/admin/status")
+        r1 = await client.get("/api/admin/status")
+        r2 = await client.get("/api/admin/documents")
+        r3 = await client.post("/api/admin/ingest-url", data={"url": "https://www.northsouth.edu/"})
+        r4 = await client.delete("/api/admin/documents/1")
+    assert r1.status_code == 401
+    assert r2.status_code == 401
+    assert r3.status_code == 401
+    assert r4.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_admin_rejects_wrong_key():
+    from app.main import app
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.get("/api/admin/status", headers={"X-Admin-Key": "wrong_key"})
     assert resp.status_code == 401
 
 
@@ -31,16 +50,56 @@ async def test_chat_validates_input():
     from app.main import app
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.post("/api/chat", json={"messages": []})
-    assert resp.status_code == 422  # Empty messages invalid
+    assert resp.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_chat_streaming_and_error_handling():
+    from app.main import app
+
+    async def fake_stream(*args, **kwargs):
+        yield "Hello "
+        yield "NSU!"
+
+    with (
+        patch("app.api.chat.retrieve_context", new=AsyncMock(return_value=[])),
+        patch("app.api.chat.stream_chat", side_effect=fake_stream),
+    ):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/chat",
+                json={"messages": [{"role": "user", "content": "Hi"}], "stream": True},
+            )
+    assert resp.status_code == 200
+    assert "Hello " in resp.text
+    assert "NSU!" in resp.text
 
 
 @pytest.mark.anyio
 async def test_feedback_validates_rating():
     from app.main import app
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        resp = await client.post("/api/feedback", json={
-            "conversation_id": "test",
-            "message_id": "test",
-            "rating": "invalid",
-        })
+        resp = await client.post(
+            "/api/feedback",
+            json={"conversation_id": "test", "message_id": "test", "rating": "invalid"},
+        )
     assert resp.status_code == 422
+
+
+def test_url_validation_blocks_private_portals():
+    from app.rag.ingestion import validate_public_url
+    with pytest.raises(ValueError):
+        validate_public_url("http://localhost:8000/admin")
+    with pytest.raises(ValueError):
+        validate_public_url("https://rds3.northsouth.edu/login")
+    with pytest.raises(ValueError):
+        validate_public_url("ftp://northsouth.edu/file")
+
+
+def test_upload_validation_blocks_unsafe_files():
+    from app.rag.ingestion import validate_file
+    with pytest.raises(ValueError):
+        validate_file("malware.exe", 100)
+    with pytest.raises(ValueError):
+        validate_file("huge.pdf", 25 * 1024 * 1024, max_mb=20)
+    validate_file("policy.pdf", 1024, max_mb=20)

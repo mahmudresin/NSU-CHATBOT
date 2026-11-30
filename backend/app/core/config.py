@@ -16,14 +16,14 @@ class Settings(BaseSettings):
     OLLAMA_MODE: str = "local"          # "local" | "cloud"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_API_KEY: Optional[str] = None
-    OLLAMA_MODEL: str = "llama3"
+    OLLAMA_MODEL: str = ""
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
 
     # Database
     DATABASE_URL: str = "sqlite:///./nsu_ai.db"
 
     # Admin
-    ADMIN_API_KEY: str = "change_this_secret_before_deploying"
+    ADMIN_API_KEY: str = "change_this_secret"
 
     # CORS
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
@@ -41,19 +41,21 @@ class Settings(BaseSettings):
 
     @property
     def ollama_chat_url(self) -> str:
-        if self.OLLAMA_MODE == "cloud":
+        if self.OLLAMA_MODE.lower() == "cloud":
             return "https://ollama.com/api/chat"
-        return f"{self.OLLAMA_BASE_URL}/api/chat"
+        return f"{self.OLLAMA_BASE_URL.rstrip('/')}/api/chat"
 
     @property
     def ollama_tags_url(self) -> str:
-        """URL to list available local models."""
-        return f"{self.OLLAMA_BASE_URL}/api/tags"
+        """URL to list available models for the configured mode."""
+        if self.OLLAMA_MODE.lower() == "cloud":
+            return "https://ollama.com/api/tags"
+        return f"{self.OLLAMA_BASE_URL.rstrip('/')}/api/tags"
 
     @property
-    def ollama_headers(self) -> dict:
-        headers: dict = {"Content-Type": "application/json"}
-        if self.OLLAMA_MODE == "cloud" and self.OLLAMA_API_KEY:
+    def ollama_headers(self) -> dict[str, str]:
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if self.OLLAMA_MODE.lower() == "cloud" and self.OLLAMA_API_KEY:
             headers["Authorization"] = f"Bearer {self.OLLAMA_API_KEY}"
         return headers
 

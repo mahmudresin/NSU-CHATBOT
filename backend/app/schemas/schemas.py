@@ -1,6 +1,6 @@
 """Pydantic schemas for Chat endpoints."""
 from typing import Optional, List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Message(BaseModel):
@@ -40,6 +40,8 @@ class FeedbackRequest(BaseModel):
 
 
 class DocumentSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     source_url: Optional[str] = None
@@ -49,9 +51,6 @@ class DocumentSchema(BaseModel):
     created_at: str
     last_verified_at: Optional[str] = None
     version: int
-
-    class Config:
-        from_attributes = True
 
 
 class IngestURLRequest(BaseModel):

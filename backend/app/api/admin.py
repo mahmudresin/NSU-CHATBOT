@@ -1,5 +1,4 @@
 """Admin endpoints — protected by admin API key."""
-import os
 from datetime import datetime
 from pathlib import Path
 
@@ -48,13 +47,11 @@ async def ingest_url(
     db: AsyncSession = Depends(get_db),
 ):
     """Fetch a public URL and ingest it into the knowledge base."""
-    # Check for duplicate
     result = await db.execute(select(Document).where(Document.source_url == url))
     existing = result.scalar_one_or_none()
     if existing:
         raise HTTPException(400, detail=f"URL already indexed with document ID {existing.id}.")
 
-    # Create document record
     doc = Document(
         title=title or url,
         source_url=url,
@@ -82,6 +79,7 @@ async def ingest_url(
         )
         doc.chunk_count = chunk_count
         doc.status = "indexed"
+        doc.error_message = None
         doc.last_verified_at = datetime.utcnow()
 
     except Exception as e:
@@ -94,6 +92,7 @@ async def ingest_url(
         "status": doc.status,
         "chunk_count": doc.chunk_count,
         "title": doc.title,
+        "error_message": doc.error_message,
     }
 
 
@@ -105,9 +104,11 @@ async def upload_document(
 ):
     """Upload a file (PDF, DOCX, TXT, HTML) to the knowledge base."""
     content_bytes = await file.read()
-    validate_file(file.filename or "upload", len(content_bytes), settings.MAX_UPLOAD_SIZE_MB)
+    try:
+        validate_file(file.filename or "upload", len(content_bytes), settings.MAX_UPLOAD_SIZE_MB)
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e))
 
-    # Save file
     safe_name = Path(file.filename or "upload").name.replace(" ", "_")
     file_path = UPLOAD_DIR / f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{safe_name}"
     file_path.write_bytes(content_bytes)
@@ -138,6 +139,7 @@ async def upload_document(
         )
         doc.chunk_count = chunk_count
         doc.status = "indexed"
+        doc.error_message = None
         doc.last_verified_at = datetime.utcnow()
 
     except Exception as e:
@@ -150,6 +152,56 @@ async def upload_document(
         "status": doc.status,
         "chunk_count": doc.chunk_count,
         "title": doc.title,
+        "error_message": doc.error_message,
+    }
+
+
+@router.post("/documents/{document_id}/reindex", status_code=200)
+async def reindex_document(document_id: int, db: AsyncSession = Depends(get_db)):
+    """Re-fetch or re-extract and re-index an existing document."""
+    result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(404, detail="Document not found.")
+
+    doc.status = "processing"
+    doc.error_message = None
+    await db.commit()
+
+    try:
+        if doc.source_url:
+            fetched_title, content = await fetch_url_content(doc.source_url)
+            doc.title = doc.title or fetched_title
+        elif doc.file_path and Path(doc.file_path).exists():
+            _, content = extract_text_from_file(Path(doc.file_path), Path(doc.file_path).name)
+        else:
+            raise ValueError("Document has neither a source URL nor a stored file to re-index.")
+
+        if not content.strip():
+            raise ValueError("No text content extracted during re-indexing.")
+
+        doc.content_hash = compute_hash(content)
+        doc.chunk_count = await ingest_document(
+            document_id=doc.id,
+            title=doc.title,
+            content=content,
+            source_url=doc.source_url,
+            category=doc.category,
+        )
+        doc.version += 1
+        doc.status = "indexed"
+        doc.last_verified_at = datetime.utcnow()
+    except Exception as e:
+        doc.status = "failed"
+        doc.error_message = str(e)
+
+    await db.commit()
+    return {
+        "document_id": doc.id,
+        "status": doc.status,
+        "chunk_count": doc.chunk_count,
+        "version": doc.version,
+        "error_message": doc.error_message,
     }
 
 
@@ -161,10 +213,8 @@ async def delete_document(document_id: int, db: AsyncSession = Depends(get_db)):
     if not doc:
         raise HTTPException(404, detail="Document not found.")
 
-    # Delete from ChromaDB
     await delete_document_chunks(document_id)
 
-    # Delete file if uploaded
     if doc.file_path and Path(doc.file_path).exists():
         Path(doc.file_path).unlink()
 

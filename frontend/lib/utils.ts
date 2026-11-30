@@ -44,3 +44,40 @@ export function detectLanguageClient(text: string): string {
   if ((text.match(banglishWords) || []).length >= 2) return "banglish";
   return "en";
 }
+
+/**
+ * Safely normalize API/Pydantic errors (which may be a string, array of validation
+ * objects `{type, loc, msg, input, ctx}`, or arbitrary object) into a plain string.
+ */
+export function formatErrorMessage(detail: unknown, fallback = "An error occurred."): string {
+  if (!detail) return fallback;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object" && "msg" in item) {
+          return String((item as { msg?: unknown }).msg || "");
+        }
+        try {
+          return JSON.stringify(item);
+        } catch {
+          return String(item);
+        }
+      })
+      .filter(Boolean);
+    return parts.length > 0 ? parts.join("; ") : fallback;
+  }
+  if (typeof detail === "object") {
+    const obj = detail as Record<string, unknown>;
+    if (typeof obj.msg === "string") return obj.msg;
+    if (typeof obj.message === "string") return obj.message;
+    if (typeof obj.detail === "string") return obj.detail;
+    try {
+      return JSON.stringify(detail);
+    } catch {
+      return fallback;
+    }
+  }
+  return String(detail);
+}
