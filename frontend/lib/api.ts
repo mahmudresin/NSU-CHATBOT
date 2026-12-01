@@ -12,7 +12,7 @@ import type {
   Message,
 } from "@/types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 async function request<T>(
   path: string,
@@ -71,7 +71,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
     if (err instanceof Error && err.name === "AbortError") {
       throw err;
     }
-    opts.onError?.("Cannot reach the NSU AI backend. Make sure it is running on http://localhost:8000.");
+    opts.onError?.(`Cannot reach the NSU AI backend at ${API_BASE}. Make sure it is running and accessible.`);
     return;
   }
 
