@@ -55,10 +55,10 @@ function CampusHeroIllustration() {
             <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#0E245E" floodOpacity="0.16" />
           </filter>
           <clipPath id="hoodieCrestClip">
-            <circle cx="426" cy="242" r="14" />
+            <circle cx="424" cy="242" r="18" />
           </clipPath>
           <clipPath id="laptopCrestClip">
-            <circle cx="348" cy="316" r="15" />
+            <circle cx="348" cy="314" r="20" />
           </clipPath>
         </defs>
 
@@ -184,13 +184,13 @@ function CampusHeroIllustration() {
         <circle cx="380" cy="252" r="2.8" fill="#F8FAFC" />
 
         {/* Official NSU Logo Crest on Hoodie Chest */}
-        <circle cx="426" cy="242" r="16" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="1.5" />
+        <circle cx="424" cy="242" r="20" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="1.5" />
         <image
           href="/brand/nsu-logo.png"
-          x="412"
-          y="228"
-          width="28"
-          height="28"
+          x="404"
+          y="222"
+          width="40"
+          height="40"
           clipPath="url(#hoodieCrestClip)"
           preserveAspectRatio="xMidYMid meet"
         />
@@ -212,13 +212,13 @@ function CampusHeroIllustration() {
           filter="url(#softDrop)"
         />
         {/* Official NSU Logo on laptop lid */}
-        <circle cx="348" cy="316" r="17" fill="#FFFFFF" stroke="#DCE7F7" strokeWidth="1.2" />
+        <circle cx="348" cy="314" r="22" fill="#FFFFFF" stroke="#DCE7F7" strokeWidth="1.2" />
         <image
           href="/brand/nsu-logo.png"
-          x="333"
-          y="301"
-          width="30"
-          height="30"
+          x="326"
+          y="292"
+          width="44"
+          height="44"
           clipPath="url(#laptopCrestClip)"
           preserveAspectRatio="xMidYMid meet"
         />
@@ -373,13 +373,13 @@ export default function LandingPage() {
         >
           <div className="flex items-center gap-4 md:gap-6">
             {/* Official NSU Logo + Text */}
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <div className="relative w-12 h-12 flex-shrink-0">
+            <Link href="/" className="flex items-center gap-3 group">
+              <div className="relative w-16 h-16 flex-shrink-0">
                 <Image
                   src="/brand/nsu-logo.png"
                   alt="North South University Logo"
                   fill
-                  className="object-contain"
+                  className="object-contain scale-110"
                   priority
                 />
               </div>
@@ -675,8 +675,8 @@ export default function LandingPage() {
       <footer className="bg-[#0A2259] text-white/90 px-6 md:px-12 py-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-white p-1 relative flex-shrink-0">
-              <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain p-0.5" />
+            <div className="w-12 h-12 rounded-xl bg-white p-0.5 relative flex-shrink-0">
+              <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain scale-110" />
             </div>
             <div>
               <div className="text-sm font-bold tracking-wide">NSU AI WINGMAN</div>

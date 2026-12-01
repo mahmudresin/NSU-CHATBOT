@@ -75,7 +75,7 @@ export function TopBar() {
           "flex items-center gap-1.5 text-xs",
           health?.ollama_connected ? "text-green-600 dark:text-green-400" : "text-red-500"
         )}
-        title={health?.message || (health?.ollama_connected ? "Connected" : "Disconnected")}
+        title={health?.ollama_connected ? "AI Connected" : health?.message || "Disconnected"}
       >
         <div
           className={cn(
@@ -86,7 +86,7 @@ export function TopBar() {
           )}
         />
         <span className="hidden lg:inline text-xs text-muted-foreground">
-          {health?.ollama_connected ? health.model : "Offline"}
+          {health?.ollama_connected ? "Online" : "Offline"}
         </span>
       </div>
     </header>

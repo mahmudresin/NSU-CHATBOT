@@ -36,12 +36,12 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
           transition={{ delay: 0.1, duration: 0.4 }}
           className="flex justify-center mb-6"
         >
-          <div className="relative w-20 h-20 rounded-2xl bg-card border border-border shadow-soft p-2">
+          <div className="relative w-28 h-28 rounded-2xl bg-card border border-border shadow-soft overflow-hidden">
             <Image
               src="/brand/nsu-logo.png"
               alt="NSU Logo"
               fill
-              className="object-contain p-1.5"
+              className="object-contain p-1 scale-110"
               priority
             />
           </div>

@@ -59,6 +59,12 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
+@app.get("/")
+async def root():
+    """Root probe endpoint for container platforms (e.g. Hugging Face Spaces)."""
+    return {"status": "ok", "service": "NSU AI Wingman Backend"}
+
+
 # Routers
 app.include_router(health.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")

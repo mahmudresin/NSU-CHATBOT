@@ -66,7 +66,6 @@ export function useChat() {
             updateMessage(convId!, streamingMsgId, {
               sources: meta.sources ?? [],
               language_detected: meta.language_detected,
-              model: meta.model,
             });
           },
           onDelta: (delta) => {

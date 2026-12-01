@@ -16,7 +16,7 @@ from app.core.config import settings
 
 logger = structlog.get_logger()
 
-VECTOR_STORE_DIR = Path("./data/vector_store")
+VECTOR_STORE_DIR = settings.data_dir / "vector_store"
 EMBEDDINGS_FILE = VECTOR_STORE_DIR / "embeddings.npy"
 METADATA_FILE = VECTOR_STORE_DIR / "metadata.json"
 
@@ -29,21 +29,73 @@ MIN_RELEVANCE_SCORE = 0.30
 # ---------------------------------------------------------------------------
 
 _embedder = None
+_use_lightweight: Optional[bool] = None
+LIGHTWEIGHT_DIM = 512
 
 
 def _get_embedder():
-    global _embedder
+    global _embedder, _use_lightweight
+    mode = (settings.EMBEDDING_MODE or "auto").strip().lower()
+    if mode == "lightweight":
+        _use_lightweight = True
+        return None
+    if _use_lightweight is True:
+        return None
+
     if _embedder is None:
-        from sentence_transformers import SentenceTransformer
-        model_name = settings.EMBEDDING_MODEL
-        logger.info("loading_embedding_model", model=model_name)
-        _embedder = SentenceTransformer(model_name)
+        try:
+            from sentence_transformers import SentenceTransformer
+            model_name = settings.EMBEDDING_MODEL
+            logger.info("loading_embedding_model", model=model_name)
+            _embedder = SentenceTransformer(model_name)
+            _use_lightweight = False
+        except ImportError:
+            if mode == "local":
+                raise
+            logger.info("sentence_transformers_unavailable_using_lightweight_embeddings")
+            _use_lightweight = True
+            return None
     return _embedder
+
+
+def _embed_lightweight(texts: list[str], dim: int = LIGHTWEIGHT_DIM) -> np.ndarray:
+    """
+    Zero-dependency multilingual (Bangla + English + Banglish) hashed n-gram embedder.
+    Fits well under Vercel's 500 MB function size and Render/Koyeb 512 MB RAM limits.
+    """
+    vecs = np.zeros((len(texts), dim), dtype=np.float32)
+    for row_idx, text in enumerate(texts):
+        normalized = re.sub(r"\s+", " ", (text or "").lower()).strip()
+        if not normalized:
+            continue
+        words = re.findall(r"[\w\u0980-\u09FF]+", normalized)
+        tokens: list[tuple[str, float]] = []
+        for w in words:
+            tokens.append((f"w:{w}", 1.5))
+            if len(w) >= 3:
+                for i in range(len(w) - 2):
+                    tokens.append((f"c3:{w[i:i+3]}", 0.7))
+            if len(w) >= 4:
+                for i in range(len(w) - 3):
+                    tokens.append((f"c4:{w[i:i+4]}", 0.9))
+
+        for tok, weight in tokens:
+            digest = hashlib.blake2b(tok.encode("utf-8"), digest_size=8).digest()
+            idx = int.from_bytes(digest[:4], "little") % dim
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            vecs[row_idx, idx] += sign * weight
+
+        norm = float(np.linalg.norm(vecs[row_idx]))
+        if norm > 0:
+            vecs[row_idx] /= norm
+    return vecs
 
 
 def embed_texts(texts: list[str]) -> np.ndarray:
     """Return L2-normalized embeddings array of shape (N, dim)."""
     embedder = _get_embedder()
+    if embedder is None:
+        return _embed_lightweight(texts)
     vecs = embedder.encode(texts, normalize_embeddings=True, show_progress_bar=False)
     return np.array(vecs, dtype=np.float32)
 
@@ -127,7 +179,7 @@ async def ingest_document(
 
     existing_emb, existing_meta = _load_store()
 
-    if existing_emb is not None and len(existing_meta) > 0:
+    if existing_emb is not None and len(existing_meta) > 0 and existing_emb.shape[1] == new_embeddings.shape[1]:
         combined_emb = np.vstack([existing_emb, new_embeddings])
         combined_meta = existing_meta + new_meta
     else:
@@ -147,6 +199,13 @@ async def retrieve_context(query: str, top_k: int = TOP_K) -> list[dict]:
 
     try:
         query_vec = embed_texts([query])[0]  # (dim,)
+        if embeddings.shape[1] != query_vec.shape[0]:
+            logger.warning(
+                "embedding_dim_mismatch_reindex_needed",
+                stored_dim=embeddings.shape[1],
+                query_dim=query_vec.shape[0],
+            )
+            return []
 
         # Cosine similarity (embeddings are already L2-normalized)
         scores = embeddings @ query_vec  # (N,)

@@ -1,5 +1,7 @@
 """Application configuration — loaded from environment variables."""
+import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,6 +29,7 @@ class Settings(BaseSettings):
     OLLAMA_MODEL: str = ""
     LLM_BASE_URL: Optional[str] = None
     LLM_API_KEY: Optional[str] = None
+    EMBEDDING_MODE: str = "auto"        # "auto" | "local" (sentence-transformers) | "lightweight"
     EMBEDDING_MODEL: str = "BAAI/bge-m3"
 
     # Database
@@ -44,6 +47,22 @@ class Settings(BaseSettings):
 
     # Upload
     MAX_UPLOAD_SIZE_MB: int = 20
+
+    @property
+    def is_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL"))
+
+    @property
+    def data_dir(self) -> Path:
+        if self.is_vercel:
+            return Path("/tmp/nsu_ai_data")
+        return Path("./data")
+
+    @property
+    def effective_database_url(self) -> str:
+        if self.is_vercel and self.DATABASE_URL == "sqlite:///./nsu_ai.db":
+            return "sqlite:////tmp/nsu_ai.db"
+        return self.DATABASE_URL
 
     @property
     def cors_origins_list(self) -> list[str]:

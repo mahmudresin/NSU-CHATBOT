@@ -16,7 +16,7 @@ from app.services.ollama_service import check_connection
 
 router = APIRouter(tags=["Admin"], dependencies=[Depends(verify_admin_key)])
 
-UPLOAD_DIR = Path("./data/uploads")
+UPLOAD_DIR = settings.data_dir / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 

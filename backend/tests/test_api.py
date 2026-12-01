@@ -136,3 +136,27 @@ def test_provider_urls_for_groq():
     assert s.ollama_chat_url == "https://api.groq.com/openai/v1/chat/completions"
     assert s.ollama_tags_url == "https://api.groq.com/openai/v1/models"
     assert s.ollama_headers["Authorization"] == "Bearer gsk_test"
+
+
+def test_lightweight_multilingual_embeddings():
+    from app.rag.retriever import _embed_lightweight
+
+    vecs = _embed_lightweight([
+        "North South University attendance policy",
+        "NSU attendance policy and grading",
+        "নর্থ সাউথ ইউনিভার্সিটি ভর্তি তথ্য",
+    ])
+    assert vecs.shape == (3, 512)
+    sim_related = float(vecs[0] @ vecs[1])
+    sim_unrelated = float(vecs[0] @ vecs[2])
+    assert sim_related > sim_unrelated
+
+
+def test_vercel_tmp_paths(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("VERCEL", "1")
+    s = Settings()
+    assert s.is_vercel is True
+    assert str(s.data_dir).replace("\\", "/") == "/tmp/nsu_ai_data"
+    assert s.effective_database_url == "sqlite:////tmp/nsu_ai.db"

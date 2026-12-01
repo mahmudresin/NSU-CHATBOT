@@ -135,13 +135,13 @@ export function Sidebar() {
     <aside className="sidebar w-[260px] h-full flex flex-col select-none">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-4 border-b border-[hsl(var(--sidebar-border))]">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="relative w-8 h-8 flex-shrink-0 rounded-md bg-white/95 p-0.5">
+        <Link href="/" className="flex items-center gap-3 group">
+          <div className="relative w-12 h-12 flex-shrink-0 rounded-lg bg-white p-0.5 overflow-hidden">
             <Image
               src="/brand/nsu-logo.png"
               alt="NSU Logo"
               fill
-              className="object-contain"
+              className="object-contain scale-110"
               priority
             />
           </div>
@@ -442,14 +442,14 @@ export function Sidebar() {
         {health && (
           <div
             className="flex items-center gap-2 px-3 py-2 text-xs text-[hsl(var(--sidebar-muted))]"
-            title={health.message || (health.ollama_connected ? `Connected (${health.ollama_mode})` : "Disconnected")}
+            title={health.ollama_connected ? "AI Connected" : health.message || "AI Disconnected"}
           >
             <div className={cn(
               "w-1.5 h-1.5 rounded-full flex-shrink-0",
               health.ollama_connected ? "bg-green-500" : "bg-red-500"
             )} />
             <span className="truncate">
-              {health.ollama_connected ? `${health.model}` : "AI Offline"}
+              {health.ollama_connected ? "AI Online" : "AI Offline"}
             </span>
           </div>
         )}
