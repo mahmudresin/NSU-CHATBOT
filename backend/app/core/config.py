@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     OLLAMA_MODE: str = "groq"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_API_KEY: Optional[str] = None
-    OLLAMA_MODEL: str = "qwen/qwen3.8-27b"
+    OLLAMA_MODEL: str = "openai/gpt-oss-120b"
     LLM_BASE_URL: Optional[str] = None
     LLM_API_KEY: Optional[str] = None
     EMBEDDING_MODE: str = "auto"        # "auto" | "local" (sentence-transformers) | "lightweight"
