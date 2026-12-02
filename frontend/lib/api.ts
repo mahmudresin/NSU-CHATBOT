@@ -12,13 +12,25 @@ import type {
   Message,
 } from "@/types";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const DEFAULT_PROD_API = "https://nsu-chatbot-a2by.onrender.com";
+
+function getApiBase(): string {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (envUrl) return envUrl.replace(/\/+$/, "");
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      return DEFAULT_PROD_API;
+    }
+  }
+  return "http://localhost:8000";
+}
 
 async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const url = `${API_BASE}${path}`;
+  const url = `${getApiBase()}${path}`;
   const res = await fetch(url, {
     ...options,
     headers: {
@@ -50,7 +62,8 @@ export interface StreamChatOptions {
 }
 
 export async function streamChat(opts: StreamChatOptions): Promise<void> {
-  const url = `${API_BASE}/api/chat`;
+  const apiBase = getApiBase();
+  const url = `${apiBase}/api/chat`;
   const body = JSON.stringify({
     conversation_id: opts.conversationId,
     messages: opts.messages,
@@ -71,7 +84,7 @@ export async function streamChat(opts: StreamChatOptions): Promise<void> {
     if (err instanceof Error && err.name === "AbortError") {
       throw err;
     }
-    opts.onError?.(`Cannot reach the NSU AI backend at ${API_BASE}. Make sure it is running and accessible.`);
+    opts.onError?.(`Cannot reach the NSU AI backend at ${apiBase}. Make sure it is running and accessible.`);
     return;
   }
 
@@ -183,7 +196,7 @@ export async function adminIngestUrl(
   form.append("category", category);
   if (title) form.append("title", title);
 
-  const res = await fetch(`${API_BASE}/api/admin/ingest-url`, {
+  const res = await fetch(`${getApiBase()}/api/admin/ingest-url`, {
     method: "POST",
     headers: { "X-Admin-Key": adminKey },
     body: form,
@@ -204,7 +217,7 @@ export async function adminUploadDocument(
   form.append("file", file);
   form.append("category", category);
 
-  const res = await fetch(`${API_BASE}/api/admin/upload`, {
+  const res = await fetch(`${getApiBase()}/api/admin/upload`, {
     method: "POST",
     headers: { "X-Admin-Key": adminKey },
     body: form,
