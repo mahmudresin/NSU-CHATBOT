@@ -23,6 +23,7 @@ interface AppState {
   createConversation: () => string;
   setActiveConversation: (id: string | null) => void;
   deleteConversation: (id: string) => void;
+  clearAllConversations: () => void;
   renameConversation: (id: string, title: string) => void;
   clearConversation: (id: string) => void;
   addMessage: (conversationId: string, message: Omit<Message, "id" | "timestamp">) => string;
@@ -83,6 +84,12 @@ export const useAppStore = create<AppState>()(
                 ? remaining[0]?.id ?? null
                 : s.activeConversationId,
           };
+        }),
+
+      clearAllConversations: () =>
+        set({
+          conversations: [],
+          activeConversationId: null,
         }),
       
       renameConversation: (id, title) =>

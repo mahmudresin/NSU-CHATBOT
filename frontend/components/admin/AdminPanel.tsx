@@ -203,18 +203,18 @@ export function AdminPanel() {
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="border-b border-border bg-background/90 backdrop-blur-sm px-6 py-4 flex items-center gap-4">
-        <div className="relative w-14 h-14 rounded-xl bg-white p-1 border border-border flex-shrink-0">
+      <header className="border-b border-border bg-background/90 backdrop-blur-sm px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center gap-2.5 sm:gap-4">
+        <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-white p-1 border border-border flex-shrink-0">
           <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain p-0.5" />
         </div>
-        <div>
+        <div className="min-w-0">
           <h1 className="font-semibold text-sm">NSU AI Admin</h1>
           <p className="text-xs text-muted-foreground">Knowledge Management</p>
         </div>
-        <div className="ml-auto flex items-center gap-3">
-          <div className={cn("flex items-center gap-1.5 text-xs", st?.ollama_connected ? "text-green-600" : "text-red-500")}>
-            {st?.ollama_connected ? <Wifi size={13} /> : <WifiOff size={13} />}
-            {st?.ollama_connected ? `${st.model}` : "AI Offline"}
+        <div className="ml-auto flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className={cn("flex items-center gap-1.5 text-xs max-w-[140px] sm:max-w-none truncate", st?.ollama_connected ? "text-green-600" : "text-red-500")}>
+            {st?.ollama_connected ? <Wifi size={13} className="flex-shrink-0" /> : <WifiOff size={13} className="flex-shrink-0" />}
+            <span className="truncate">{st?.ollama_connected ? `${st.model}` : "AI Offline"}</span>
           </div>
           <Link href="/chat" className="text-xs text-accent hover:underline">
             Chat
@@ -225,7 +225,7 @@ export function AdminPanel() {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-6 py-8 space-y-8">
+      <div className="max-w-5xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-6 sm:space-y-8">
         {st?.ollama_error ? (
           <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-3 flex items-center gap-3 text-sm text-amber-800 dark:text-amber-300">
             <AlertCircle size={16} className="flex-shrink-0" />

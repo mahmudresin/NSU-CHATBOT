@@ -22,12 +22,12 @@ import {
 /* ─────────────────────────── MASCOT + CAMPUS ILLUSTRATION ─────────────────────────── */
 function CampusHeroIllustration() {
   return (
-    <div className="relative w-full max-w-[600px] h-[340px] sm:h-[390px] lg:h-[420px] select-none">
+    <div className="relative w-full max-w-[600px] h-[250px] sm:h-[380px] lg:h-[420px] select-none">
       <svg
         viewBox="0 0 600 420"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full overflow-visible"
+        className="w-full h-full overflow-hidden sm:overflow-visible"
         aria-hidden="true"
       >
         <defs>
@@ -248,9 +248,9 @@ function CampusHeroIllustration() {
         initial={{ scale: 0.78, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ delay: 0.55, type: "spring", stiffness: 210, damping: 16 }}
-        className="absolute top-6 right-2 sm:right-6 bg-white rounded-2xl px-4 py-3 shadow-lg border border-[#DCE8FA] z-20"
+        className="absolute top-2 sm:top-6 right-1 sm:right-6 bg-white rounded-2xl px-3 sm:px-4 py-2 sm:py-3 shadow-lg border border-[#DCE8FA] z-20"
       >
-        <p className="text-[13px] font-semibold text-[#0E245E] leading-snug whitespace-nowrap text-center">
+        <p className="text-[11px] sm:text-[13px] font-semibold text-[#0E245E] leading-snug whitespace-nowrap text-center">
           How can I
           <br />
           help you today?
@@ -369,12 +369,12 @@ export default function LandingPage() {
           initial={{ y: -16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.45 }}
-          className="relative z-30 max-w-7xl mx-auto px-6 md:px-12 pt-5 pb-3 flex items-center justify-between"
+          className="relative z-30 max-w-7xl mx-auto px-4 sm:px-6 md:px-12 pt-4 sm:pt-5 pb-3 flex items-center justify-between gap-2"
         >
-          <div className="flex items-center gap-4 md:gap-6">
+          <div className="flex items-center gap-3 sm:gap-4 md:gap-6 min-w-0">
             {/* Official NSU Logo + Text */}
-            <Link href="/" className="flex items-center gap-3 group">
-              <div className="relative w-20 h-20 flex-shrink-0">
+            <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group">
+              <div className="relative w-14 h-14 sm:w-20 sm:h-20 flex-shrink-0">
                 <Image
                   src="/brand/nsu-logo.png"
                   alt="North South University Logo"
@@ -384,10 +384,10 @@ export default function LandingPage() {
                 />
               </div>
               <div className="leading-[1.15]">
-                <div className="text-[15px] font-semibold text-[#0E245E] tracking-tight">
+                <div className="text-sm sm:text-[15px] font-semibold text-[#0E245E] tracking-tight">
                   North South
                 </div>
-                <div className="text-[15px] font-semibold text-[#0E245E] tracking-tight">
+                <div className="text-sm sm:text-[15px] font-semibold text-[#0E245E] tracking-tight">
                   University
                 </div>
               </div>
@@ -444,7 +444,7 @@ export default function LandingPage() {
         </motion.header>
 
         {/* ── HERO MAIN ROW ── */}
-        <section className="relative z-20 max-w-7xl mx-auto px-6 md:px-12 pt-8 md:pt-10 pb-4 flex flex-col lg:flex-row items-center justify-between gap-6">
+        <section className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 md:px-12 pt-4 sm:pt-8 md:pt-10 pb-4 flex flex-col lg:flex-row items-center justify-between gap-4 sm:gap-6">
           {/* Left Copy */}
           <motion.div
             initial={{ x: -24, opacity: 0 }}
@@ -452,11 +452,11 @@ export default function LandingPage() {
             transition={{ duration: 0.55 }}
             className="max-w-[560px] w-full"
           >
-            <h1 className="text-[36px] sm:text-[44px] lg:text-[48px] font-extrabold text-[#0E245E] leading-[1.12] tracking-tight">
+            <h1 className="text-[28px] sm:text-[44px] lg:text-[48px] font-extrabold text-[#0E245E] leading-[1.12] tracking-tight">
               Hi, I&apos;m NSU WINGMAN!
             </h1>
 
-            <h2 className="mt-2 text-[28px] sm:text-[34px] lg:text-[38px] font-medium text-[#0E245E] leading-[1.18] tracking-tight">
+            <h2 className="mt-2 text-[22px] sm:text-[34px] lg:text-[38px] font-medium text-[#0E245E] leading-[1.18] tracking-tight">
               Your AI Assistant at
               <br />
               North South{" "}

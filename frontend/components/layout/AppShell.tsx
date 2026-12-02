@@ -14,7 +14,10 @@ export function AppShell() {
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  }, [setSidebarOpen]);
 
   // Health check on mount and every 30s
   useEffect(() => {
@@ -39,11 +42,11 @@ export function AppShell() {
   }, [setHealth]);
 
   if (!mounted) {
-    return <div className="flex h-screen w-screen overflow-hidden bg-background" />;
+    return <div className="flex h-[100dvh] w-full overflow-hidden bg-background" />;
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-background">
       {/* Mobile overlay */}
       <AnimatePresence>
         {sidebarOpen && (

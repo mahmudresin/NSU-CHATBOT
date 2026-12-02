@@ -68,7 +68,7 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
   const { studyMode, setStudyMode } = useAppStore();
 
   return (
-    <div className="relative flex flex-col justify-center min-h-full px-5 sm:px-8 lg:px-12 py-8 overflow-hidden">
+    <div className="relative flex flex-col justify-center min-h-full px-3.5 sm:px-8 lg:px-12 py-5 sm:py-8 overflow-hidden">
       {/* Subtle NSU Campus Building & Sky Waves Backdrop (right side, matching reference) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden dark:opacity-20" aria-hidden="true">
         <svg
@@ -156,14 +156,14 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
         className="relative z-10 max-w-4xl w-full mx-auto"
       >
         {/* Editorial Heading matching reference */}
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <div
-            className="text-2xl sm:text-3xl italic text-[#17347A] dark:text-blue-200 mb-0.5"
+            className="text-xl sm:text-3xl italic text-[#17347A] dark:text-blue-200 mb-0.5"
             style={{ fontFamily: "var(--font-serif), Georgia, serif" }}
           >
             Hi, I&apos;m
           </div>
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#0B2259] dark:text-white leading-[1.1]">
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#0B2259] dark:text-white leading-[1.1]">
             NSU{" "}
             <span
               className="relative inline-block italic font-semibold text-[#1574D4] dark:text-sky-400"
@@ -188,17 +188,17 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
           </h1>
         </div>
 
-        <p className="text-[#334B77] dark:text-slate-300 text-base sm:text-[17px] leading-relaxed max-w-md mb-5">
+        <p className="text-[#334B77] dark:text-slate-300 text-sm sm:text-[17px] leading-relaxed max-w-md mb-4 sm:mb-5">
           Ask questions, get quick answers, and explore NSU like never before!{" "}
           <Sparkles size={15} className="inline text-amber-400 -mt-0.5" />
         </p>
 
         {/* Status Pills */}
-        <div className="flex flex-wrap items-center gap-2.5 mb-7">
+        <div className="flex flex-wrap items-center gap-2 mb-5 sm:mb-7">
           <button
             onClick={() => setStudyMode(!studyMode)}
             className={cn(
-              "inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium border shadow-sm transition-all",
+              "inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-medium border shadow-sm transition-all",
               studyMode
                 ? "bg-white/95 dark:bg-emerald-950/40 border-[#DCE8FA] dark:border-emerald-800 text-[#0E245E] dark:text-emerald-200"
                 : "bg-white/80 dark:bg-card border-[#DCE8FA] dark:border-border text-[#5B7299] dark:text-muted-foreground hover:text-[#0E245E]"
@@ -213,14 +213,14 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
             {studyMode ? "Study Mode is active" : "Enable Study Mode"}
           </button>
 
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/90 dark:bg-card border border-[#DCE8FA] dark:border-border text-[#0E245E] dark:text-slate-200 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/90 dark:bg-card border border-[#DCE8FA] dark:border-border text-[#0E245E] dark:text-slate-200 shadow-sm">
             <GraduationCap size={14} className="text-[#1574D4] dark:text-sky-400" />
             Tailored for NSU students
           </div>
         </div>
 
         {/* 6 Suggestion Cards (3x2 grid) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
           {SUGGESTED_CARDS.map((card, i) => {
             const Icon = card.icon;
             return (
@@ -230,17 +230,17 @@ export function WelcomeScreen({ onSend }: WelcomeScreenProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.12 + i * 0.04 }}
                 onClick={() => onSend(card.query)}
-                className="group flex items-center gap-3.5 text-left px-4 py-3.5 rounded-2xl border border-[#DCE8FA] dark:border-border bg-white/95 dark:bg-card hover:bg-white hover:border-[#1689D8]/50 shadow-[0_4px_18px_rgba(14,36,94,0.05)] hover:shadow-[0_8px_24px_rgba(14,36,94,0.1)] transition-all duration-200"
+                className="group flex items-center gap-3 text-left px-3.5 sm:px-4 py-3 sm:py-3.5 rounded-2xl border border-[#DCE8FA] dark:border-border bg-white/95 dark:bg-card hover:bg-white hover:border-[#1689D8]/50 shadow-[0_4px_18px_rgba(14,36,94,0.05)] hover:shadow-[0_8px_24px_rgba(14,36,94,0.1)] transition-all duration-200"
               >
                 <div
                   className={cn(
-                    "w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105",
+                    "w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105",
                     card.darkCircle
                       ? "bg-[#0B2259] text-white"
                       : "bg-[#14438E] text-white"
                   )}
                 >
-                  <Icon size={19} />
+                  <Icon size={18} />
                 </div>
 
                 <div className="flex-1 min-w-0 text-[13px] font-medium text-[#0E245E] dark:text-foreground leading-snug">

@@ -27,6 +27,7 @@ import {
 import { useTheme } from "next-themes";
 import { useAppStore } from "@/lib/store";
 import { getDocuments } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 import { cn, formatTime, truncateText } from "@/lib/utils";
 import type { Document, Language } from "@/types";
 
@@ -57,6 +58,7 @@ export function Sidebar() {
     setActiveConversation,
     createConversation,
     deleteConversation,
+    clearAllConversations,
     renameConversation,
     setLanguage,
     setStudyMode,
@@ -119,10 +121,16 @@ export function Sidebar() {
     if (window.innerWidth < 768) setSidebarOpen(false);
   };
 
+  const handleDeleteChat = (id: string) => {
+    deleteConversation(id);
+    toast({ title: "Chat deleted" });
+  };
+
   const handleClearAllHistory = () => {
     if (conversations.length === 0) return;
     if (!confirm("Clear all conversation history from this browser?")) return;
-    conversations.forEach((c) => deleteConversation(c.id));
+    clearAllConversations();
+    toast({ title: "Chat history cleared" });
   };
 
   const handleRenameStart = (id: string, currentTitle: string) => {
@@ -147,7 +155,7 @@ export function Sidebar() {
   const ThemeIcon = currentTheme === "dark" ? Moon : currentTheme === "system" ? Monitor : Sun;
 
   return (
-    <aside className="relative w-[264px] h-full flex flex-col select-none bg-gradient-to-b from-[#0A2259] via-[#081C48] to-[#061436] text-white border-r border-white/10 overflow-hidden">
+    <aside className="relative w-[82vw] max-w-[280px] sm:w-[264px] h-full flex flex-col select-none bg-gradient-to-b from-[#0A2259] via-[#081C48] to-[#061436] text-white border-r border-white/10 overflow-hidden">
       {/* Subtle NSU campus building silhouette at bottom of sidebar */}
       <svg
         viewBox="0 0 264 130"
@@ -279,22 +287,37 @@ export function Sidebar() {
                 </div>
                 <div className="space-y-0.5">
                   {conversations.slice(0, 4).map((conv) => (
-                    <button
+                    <div
                       key={conv.id}
-                      onClick={() => {
-                        setActiveConversation(conv.id);
-                        setActiveSection("history");
-                        if (window.innerWidth < 768) setSidebarOpen(false);
-                      }}
                       className={cn(
-                        "w-full text-left px-3 py-1.5 rounded-lg text-xs truncate transition-colors",
+                        "group flex items-center gap-1 rounded-lg transition-colors",
                         conv.id === activeConversationId
                           ? "bg-white/15 text-white font-medium"
                           : "text-blue-100/75 hover:bg-white/10"
                       )}
                     >
-                      {truncateText(conv.title, 28)}
-                    </button>
+                      <button
+                        onClick={() => {
+                          setActiveConversation(conv.id);
+                          setActiveSection("history");
+                          if (window.innerWidth < 768) setSidebarOpen(false);
+                        }}
+                        className="flex-1 min-w-0 text-left px-3 py-1.5 text-xs truncate"
+                      >
+                        {truncateText(conv.title, 24)}
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteChat(conv.id);
+                        }}
+                        className="p-1.5 mr-1 rounded-md text-blue-200/70 hover:text-red-300 hover:bg-red-500/20 md:opacity-0 md:group-hover:opacity-100 transition-opacity flex-shrink-0"
+                        title="Delete chat"
+                        aria-label={`Delete ${conv.title}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -306,10 +329,10 @@ export function Sidebar() {
         {activeSection === "history" && (
           <div className="flex-1 flex flex-col min-h-0">
             <div className="px-3 pb-2 flex items-center gap-1.5">
-              <div className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10">
-                <Search size={13} className="text-blue-200/70" />
+              <div className="flex-1 min-w-0 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10">
+                <Search size={13} className="text-blue-200/70 flex-shrink-0" />
                 <input
-                  className="flex-1 bg-transparent text-xs text-white placeholder:text-blue-200/60 outline-none"
+                  className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-blue-200/60 outline-none"
                   placeholder="Search conversations..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -317,11 +340,22 @@ export function Sidebar() {
               </div>
               <button
                 onClick={handleHomeOrNewChat}
-                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors flex-shrink-0"
                 title="New Chat"
+                aria-label="New Chat"
               >
                 <Plus size={14} />
               </button>
+              {conversations.length > 0 && (
+                <button
+                  onClick={handleClearAllHistory}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-red-500/25 text-blue-200 hover:text-red-300 transition-colors flex-shrink-0"
+                  title="Delete all chats"
+                  aria-label="Delete all chats"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto px-3 pb-2 space-y-0.5">
@@ -367,26 +401,28 @@ export function Sidebar() {
                             {formatTime(conv.updatedAt)}
                           </div>
                         </div>
-                        <div className="hidden group-hover:flex items-center gap-1 ml-1">
+                        <div className="flex items-center gap-0.5 ml-1 flex-shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                           <button
-                            className="p-1 rounded hover:bg-white/15 text-blue-200 hover:text-white"
+                            className="p-1.5 rounded-md hover:bg-white/15 text-blue-200 hover:text-white"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleRenameStart(conv.id, conv.title);
                             }}
+                            title="Rename chat"
                             aria-label="Rename conversation"
                           >
-                            <Pencil size={11} />
+                            <Pencil size={12} />
                           </button>
                           <button
-                            className="p-1 rounded hover:bg-red-500/20 text-blue-200 hover:text-red-300"
+                            className="p-1.5 rounded-md hover:bg-red-500/25 text-blue-200 hover:text-red-300"
                             onClick={(e) => {
                               e.stopPropagation();
-                              deleteConversation(conv.id);
+                              handleDeleteChat(conv.id);
                             }}
+                            title="Delete chat"
                             aria-label="Delete conversation"
                           >
-                            <Trash2 size={11} />
+                            <Trash2 size={12} />
                           </button>
                         </div>
                       </>

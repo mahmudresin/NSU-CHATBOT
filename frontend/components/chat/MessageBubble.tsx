@@ -57,22 +57,22 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
   };
 
   return (
-    <div className={cn("flex gap-3", isUser ? "flex-row-reverse" : "flex-row")}>
+    <div className={cn("flex gap-2 sm:gap-3 min-w-0", isUser ? "flex-row-reverse" : "flex-row")}>
       {/* Avatar */}
       <div className="flex-shrink-0 mt-0.5">
         {isUser ? (
-          <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center">
-            <User size={15} className="text-muted-foreground" />
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-secondary flex items-center justify-center">
+            <User size={14} className="text-muted-foreground" />
           </div>
         ) : (
-          <div className="w-11 h-11 rounded-2xl bg-white dark:bg-card border border-primary/20 flex items-center justify-center overflow-hidden shadow-sm p-1">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white dark:bg-card border border-primary/20 flex items-center justify-center overflow-hidden shadow-sm p-1">
             <Image src="/brand/nsu-logo.png" alt="NSU AI" width={38} height={38} className="object-contain" />
           </div>
         )}
       </div>
 
       {/* Bubble */}
-      <div className={cn("flex-1 max-w-[85%]", isUser ? "items-end" : "items-start", "flex flex-col gap-1")}>
+      <div className={cn("flex-1 min-w-0 max-w-[88%] sm:max-w-[85%]", isUser ? "items-end" : "items-start", "flex flex-col gap-1")}>
         {/* Label */}
         <div className={cn("text-xs text-muted-foreground px-1", isUser ? "text-right" : "text-left")}>
           {isUser ? "You" : "NSU AI"}
@@ -81,10 +81,10 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
         {/* Content */}
         <div
           className={cn(
-            "rounded-2xl px-4 py-3 text-sm leading-relaxed",
+            "max-w-full rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 text-sm leading-relaxed overflow-x-hidden",
             isUser
               ? "bg-primary text-primary-foreground rounded-tr-sm"
-              : "bg-card border border-border rounded-tl-sm shadow-card"
+              : "bg-card border border-border rounded-tl-sm shadow-card w-full sm:w-auto"
           )}
         >
           {message.error ? (
@@ -105,7 +105,7 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
               </div>
             </div>
           ) : isUser ? (
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            <p className="whitespace-pre-wrap break-words">{message.content}</p>
           ) : isStreaming && !message.content ? (
             <TypingIndicator />
           ) : !message.content.trim() ? (
@@ -128,7 +128,7 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
               </div>
             </div>
           ) : (
-            <div className="chat-message-content">
+            <div className="chat-message-content break-words overflow-x-auto">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm, remarkMath]}
                 rehypePlugins={[rehypeKatex, rehypeHighlight]}
@@ -136,9 +136,14 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
                   // Custom code block with copy button
                   pre: ({ children }) => (
                     <div className="relative group/code">
-                      <pre className="bg-navy-950 dark:bg-black/60 text-gray-100 rounded-lg p-4 overflow-x-auto text-xs my-3">
+                      <pre className="bg-navy-950 dark:bg-black/60 text-gray-100 rounded-lg p-3 sm:p-4 overflow-x-auto text-xs my-3">
                         {children}
                       </pre>
+                    </div>
+                  ),
+                  table: ({ children }) => (
+                    <div className="overflow-x-auto my-2">
+                      <table className="min-w-full border-collapse text-xs sm:text-sm">{children}</table>
                     </div>
                   ),
                   a: ({ href, children }) => (
