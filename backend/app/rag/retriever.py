@@ -36,9 +36,17 @@ _TEXT_SPLITTER = RecursiveCharacterTextSplitter(
 
 _STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
-    "for", "from", "how", "i", "in", "is", "it", "me", "my", "of", "on",
-    "or", "please", "tell", "that", "the", "this", "to", "what", "when",
-    "where", "which", "who", "why", "with", "about", "nsu",
+    "for", "from", "give", "her", "his", "how", "i", "in", "is", "it",
+    "know", "list", "me", "my", "need", "of", "on", "or", "please", "tell",
+    "that", "the", "their", "this", "to", "want", "what", "when", "where",
+    "which", "who", "why", "with", "your", "about", "nsu",
+}
+
+_FACULTY_QUERY_HINTS = {
+    "teacher", "teachers", "faculty", "faculties", "professor", "lecturer",
+    "chair", "chairman", "dean", "instructor", "dr", "prof", "sir", "madam",
+    "ece", "cse", "eee", "seps", "sbe", "shls", "shss", "bba", "economics",
+    "architecture", "cee", "pharmacy", "law", "english", "eml", "mps", "bbt",
 }
 
 
@@ -210,6 +218,11 @@ def _keyword_overlap_score(query: str, query_terms: list[str], meta: dict) -> fl
     haystack = f"{meta.get('title', '')} {meta.get('category', '')} {meta.get('text', '')}".lower()
     hits = sum(1 for t in query_terms if t in haystack)
     ratio = hits / len(query_terms)
+
+    # Boost faculty directory chunks when query asks about teachers/departments/emails/rooms
+    term_set = set(query_terms)
+    if meta.get("category") == "faculty" and (term_set & _FACULTY_QUERY_HINTS):
+        ratio = min(1.0, ratio + 0.25)
 
     # Extra exact multi-word / teacher-initial boost (e.g. "mamun molla", "mla", "mtn")
     normalized_q = re.sub(r"\s+", " ", (query or "").lower()).strip()
