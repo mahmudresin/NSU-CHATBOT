@@ -150,6 +150,18 @@ def _is_retryable_status(status_code: int) -> bool:
 
 def _build_chat_payload(messages: list[dict], model: str, stream: bool) -> dict:
     """Construct provider-appropriate chat request payload."""
+    if settings.provider_mode == "groq":
+        payload: dict = {
+            "model": model,
+            "messages": messages,
+            "stream": stream,
+            "temperature": 1,
+            "max_completion_tokens": 2048,
+            "top_p": 1,
+        }
+        if "gpt-oss" in model.lower():
+            payload["reasoning_effort"] = "medium"
+        return payload
     if settings.is_openai_compatible:
         return {
             "model": model,

@@ -281,3 +281,23 @@ def test_system_prompt_allows_general_academic_answers():
     prompt = build_system_prompt("en", study_mode=True, has_context=True)
     assert "general academic" in prompt.lower()
     assert "never invent nsu-specific" in prompt.lower()
+
+
+def test_groq_payload_matches_gpt_oss_parameters(monkeypatch):
+    from app.core.config import settings
+    from app.services.ollama_service import _build_chat_payload
+
+    monkeypatch.setattr(settings, "OLLAMA_MODE", "groq")
+    msgs = [{"role": "user", "content": "Hello"}]
+
+    oss_payload = _build_chat_payload(msgs, "openai/gpt-oss-120b", stream=True)
+    assert oss_payload["model"] == "openai/gpt-oss-120b"
+    assert oss_payload["temperature"] == 1
+    assert oss_payload["max_completion_tokens"] == 2048
+    assert oss_payload["top_p"] == 1
+    assert oss_payload["reasoning_effort"] == "medium"
+    assert oss_payload["stream"] is True
+
+    llama_payload = _build_chat_payload(msgs, "llama-3.3-70b-versatile", stream=True)
+    assert llama_payload["max_completion_tokens"] == 2048
+    assert "reasoning_effort" not in llama_payload
