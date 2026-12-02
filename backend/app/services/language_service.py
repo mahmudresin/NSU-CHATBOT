@@ -78,10 +78,9 @@ STUDY MODE ACTIVE:
     if has_context:
         context_instruction = """
 KNOWLEDGE BASE CONTEXT:
-The following retrieved documents are provided as context. Use them to answer the question accurately.
-Cite the source title and URL when using information from these documents.
-If the context does not contain sufficient information to answer the question confidently, say so.
-Do not invent information not present in the context.
+Retrieved NSU documents are provided below for NSU-specific questions (policies, admissions, faculty, offices, schedules).
+- If the user is asking about NSU: answer from the retrieved documents, cite the source title and URL, and never invent NSU-specific facts, fees, dates, or policies that are not in the context (say so if the NSU context is missing that detail).
+- If the user is asking a general academic, course, math, statistics, programming, or study concept question that the retrieved NSU documents do not cover: ignore irrelevant NSU documents and answer the academic question clearly and helpfully from general knowledge.
 """
 
     return f"""{base_identity}

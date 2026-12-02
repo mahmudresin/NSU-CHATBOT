@@ -23,9 +23,9 @@ VECTOR_STORE_DIR = settings.data_dir / "vector_store"
 EMBEDDINGS_FILE = VECTOR_STORE_DIR / "embeddings.npy"
 METADATA_FILE = VECTOR_STORE_DIR / "metadata.json"
 
-TOP_K = 6
+TOP_K = 4
 MIN_RELEVANCE_BGE = 0.26
-MIN_RELEVANCE_LIGHTWEIGHT = 0.14
+MIN_RELEVANCE_LIGHTWEIGHT = 0.24
 LIGHTWEIGHT_DIM = 512
 
 _TEXT_SPLITTER = RecursiveCharacterTextSplitter(
@@ -35,11 +35,13 @@ _TEXT_SPLITTER = RecursiveCharacterTextSplitter(
 )
 
 _STOP_WORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
-    "for", "from", "give", "her", "his", "how", "i", "in", "is", "it",
-    "know", "list", "me", "my", "need", "of", "on", "or", "please", "tell",
-    "that", "the", "their", "this", "to", "want", "what", "when", "where",
-    "which", "who", "why", "with", "your", "about", "nsu",
+    "a", "an", "and", "are", "as", "at", "be", "between", "by", "can",
+    "compare", "define", "describe", "difference", "different", "discuss",
+    "do", "does", "explain", "for", "from", "give", "her", "his", "how",
+    "i", "in", "is", "it", "know", "list", "me", "meaning", "my", "need",
+    "of", "on", "or", "please", "tell", "that", "the", "their", "this",
+    "to", "versus", "vs", "want", "what", "when", "where", "which", "who",
+    "why", "with", "your", "about", "nsu",
 }
 
 _FACULTY_QUERY_HINTS = {
@@ -216,12 +218,13 @@ def _keyword_overlap_score(query: str, query_terms: list[str], meta: dict) -> fl
     if not query_terms:
         return 0.0
     haystack = f"{meta.get('title', '')} {meta.get('category', '')} {meta.get('text', '')}".lower()
-    hits = sum(1 for t in query_terms if t in haystack)
+    haystack_words = set(re.findall(r"[\w\u0980-\u09FF]{2,}", haystack))
+    hits = sum(1 for t in query_terms if t in haystack_words)
     ratio = hits / len(query_terms)
 
-    # Boost faculty directory chunks when query asks about teachers/departments/emails/rooms
+    # Boost faculty directory chunks when query asks about teachers/departments and matches terms
     term_set = set(query_terms)
-    if meta.get("category") == "faculty" and (term_set & _FACULTY_QUERY_HINTS):
+    if hits > 0 and meta.get("category") == "faculty" and (term_set & _FACULTY_QUERY_HINTS):
         ratio = min(1.0, ratio + 0.25)
 
     # Extra exact multi-word / teacher-initial boost (e.g. "mamun molla", "mla", "mtn")
@@ -268,6 +271,8 @@ class NSULangChainRetriever(BaseRetriever):
             for idx in range(len(metadata)):
                 sem = max(0.0, float(semantic_scores[idx]))
                 kw = _keyword_overlap_score(query, query_terms, metadata[idx])
+                if using_lightweight and query_terms and kw <= 0:
+                    continue
                 hybrid = sem_weight * sem + kw_weight * kw
                 if hybrid >= min_score or kw >= 0.65:
                     scored_indices.append((idx, hybrid))

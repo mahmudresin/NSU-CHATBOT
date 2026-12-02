@@ -68,7 +68,7 @@ async def chat(request: Request, body: ChatRequest):
     )
     detected_lang = detect_language(last_user_msg) if body.language == "auto" else body.language
 
-    context_chunks = await retrieve_context(last_user_msg, top_k=6)
+    context_chunks = await retrieve_context(last_user_msg, top_k=4)
 
     system_prompt = build_system_prompt(
         language=detected_lang,

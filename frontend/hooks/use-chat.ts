@@ -50,7 +50,7 @@ export function useChat() {
         .getState()
         .conversations.find((c) => c.id === convId)
         ?.messages.filter((m) => !m.isStreaming && !m.error && m.content.trim().length > 0)
-        .slice(-20)
+        .slice(-10)
         .map((m) => ({ role: m.role, content: m.content })) ?? [];
 
       let full = "";

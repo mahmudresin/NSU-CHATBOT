@@ -87,7 +87,7 @@ export function ChatArea() {
         .getState()
         .conversations.find((c) => c.id === convId)
         ?.messages.filter((m) => !m.isStreaming && !m.error && m.content.trim().length > 0)
-        .slice(-20) // keep last 20 for context
+        .slice(-10) // keep last 10 for context without blowing free-tier TPM limits
         .map((m) => ({ role: m.role, content: m.content })) ?? [];
 
       let fullContent = "";

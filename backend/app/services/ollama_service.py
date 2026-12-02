@@ -1,4 +1,5 @@
 """LLM service — supports Local Ollama, Ollama Cloud, Groq, OpenRouter, Cerebras, and OpenAI-compatible APIs."""
+import asyncio
 import json
 from typing import AsyncIterator, Optional
 import httpx
@@ -9,6 +10,13 @@ from app.core.config import settings
 logger = structlog.get_logger()
 
 REQUEST_TIMEOUT = 120.0
+MAX_RATE_LIMIT_RETRIES = 2
+MAX_RETRY_WAIT_SECONDS = 5.0
+GROQ_FALLBACK_MODELS = (
+    "openai/gpt-oss-20b",
+    "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
+)
 
 PROVIDER_KEY_HINTS = {
     "groq": "Get a free Groq API key (no credit card required) at https://console.groq.com/keys and set OLLAMA_API_KEY in backend/.env.",
@@ -114,6 +122,32 @@ async def check_connection() -> tuple[bool, list[str], Optional[str]]:
         return False, [], f"Provider connection error ({mode}): {str(e)}"
 
 
+def _candidate_models(primary_model: str, mode: str) -> list[str]:
+    """Return ordered candidate models: configured model first, plus Groq fallbacks for transient 429s."""
+    candidates = [primary_model]
+    if mode == "groq":
+        for fallback in GROQ_FALLBACK_MODELS:
+            if fallback != primary_model and fallback not in candidates:
+                candidates.append(fallback)
+    return candidates
+
+
+def _retry_delay_seconds(attempt: int, retry_after_header: Optional[str] = None) -> float:
+    """Compute bounded backoff wait in seconds from Retry-After header or attempt index."""
+    if retry_after_header:
+        try:
+            parsed = float(retry_after_header.strip())
+            if parsed > 0:
+                return min(parsed, MAX_RETRY_WAIT_SECONDS)
+        except ValueError:
+            pass
+    return min(1.5 * (2 ** attempt), MAX_RETRY_WAIT_SECONDS)
+
+
+def _is_retryable_status(status_code: int) -> bool:
+    return status_code in (429, 503)
+
+
 def _build_chat_payload(messages: list[dict], model: str, stream: bool) -> dict:
     """Construct provider-appropriate chat request payload."""
     if settings.is_openai_compatible:
@@ -122,7 +156,7 @@ def _build_chat_payload(messages: list[dict], model: str, stream: bool) -> dict:
             "messages": messages,
             "stream": stream,
             "temperature": 0.7,
-            "max_tokens": 2048,
+            "max_tokens": 1024,
         }
     return {
         "model": model,
@@ -130,7 +164,7 @@ def _build_chat_payload(messages: list[dict], model: str, stream: bool) -> dict:
         "stream": stream,
         "options": {
             "temperature": 0.7,
-            "num_predict": 2048,
+            "num_predict": 1024,
         },
     }
 
@@ -175,55 +209,136 @@ def _parse_stream_line(line: str, is_openai: bool) -> tuple[Optional[str], Optio
     return delta or None, None, bool(data.get("done"))
 
 
+def _resolve_chat_config(model: Optional[str]) -> tuple[str, str, Optional[str]]:
+    """Resolve provider mode and validate model + API key presence."""
+    mode = settings.provider_mode
+    resolved_model = (model or settings.OLLAMA_MODEL or "").strip()
+    if not resolved_model:
+        return mode, "", "OLLAMA_MODEL is not configured. Set OLLAMA_MODEL in backend/.env."
+
+    if (mode == "cloud" or settings.is_openai_compatible) and not settings.effective_api_key:
+        if mode in PROVIDER_KEY_HINTS:
+            return mode, resolved_model, f"API key missing for {mode}. {PROVIDER_KEY_HINTS[mode]}"
+        if mode not in {"openai", "openai_compatible"}:
+            return mode, resolved_model, f"OLLAMA_API_KEY is missing for {mode} mode."
+
+    return mode, resolved_model, None
+
+
 async def stream_chat(
     messages: list[dict],
     model: Optional[str] = None,
 ) -> AsyncIterator[str]:
     """
     Streams a chat completion from the configured LLM provider.
-    Yields text delta strings, or '__ERROR__:...' on failure.
+    Automatically retries transient 429/503 rate-limit responses and falls back
+    across fast Groq models when needed. Yields text delta strings, or '__ERROR__:...' on failure.
     """
-    mode = settings.provider_mode
-    model = (model or settings.OLLAMA_MODEL or "").strip()
-    if not model:
-        yield "__ERROR__:OLLAMA_MODEL is not configured. Set OLLAMA_MODEL in backend/.env."
+    mode, primary_model, config_error = _resolve_chat_config(model)
+    if config_error:
+        yield f"__ERROR__:{config_error}"
         return
 
-    if (mode == "cloud" or settings.is_openai_compatible) and not settings.effective_api_key:
-        if mode in PROVIDER_KEY_HINTS:
-            yield f"__ERROR__:API key missing for {mode}. {PROVIDER_KEY_HINTS[mode]}"
-            return
-        if mode not in {"openai", "openai_compatible"}:
-            yield f"__ERROR__:OLLAMA_API_KEY is missing for {mode} mode."
-            return
-
     is_openai = settings.is_openai_compatible
-    payload = _build_chat_payload(messages, model, stream=True)
+    candidates = _candidate_models(primary_model, mode)
+    last_error = f"Provider error ({mode})"
 
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(REQUEST_TIMEOUT, connect=15.0)
         ) as client:
-            async with client.stream(
-                "POST",
-                settings.ollama_chat_url,
-                json=payload,
-                headers=settings.ollama_headers,
-            ) as response:
-                if response.status_code >= 400:
-                    body = await response.aread()
-                    yield f"__ERROR__:{_extract_error_detail(response.status_code, body, model)}"
-                    return
+            for cand_idx, candidate_model in enumerate(candidates):
+                max_attempts = (1 + MAX_RATE_LIMIT_RETRIES) if cand_idx == 0 else 1
+                payload = _build_chat_payload(messages, candidate_model, stream=True)
 
-                async for line in response.aiter_lines():
-                    delta, err, done = _parse_stream_line(line, is_openai)
-                    if err:
-                        yield f"__ERROR__:{err}"
-                        return
-                    if delta:
-                        yield delta
-                    if done:
-                        break
+                for attempt in range(max_attempts):
+                    emitted_any = False
+                    should_retry = False
+                    retry_delay = 0.0
+
+                    async with client.stream(
+                        "POST",
+                        settings.ollama_chat_url,
+                        json=payload,
+                        headers=settings.ollama_headers,
+                    ) as response:
+                        if response.status_code >= 400:
+                            body = await response.aread()
+                            detail = _extract_error_detail(response.status_code, body, candidate_model)
+                            if cand_idx == 0:
+                                last_error = detail
+
+                            if _is_retryable_status(response.status_code):
+                                if attempt + 1 < max_attempts:
+                                    retry_delay = _retry_delay_seconds(
+                                        attempt, response.headers.get("retry-after")
+                                    )
+                                    should_retry = True
+                                    logger.warning(
+                                        "llm_rate_limited_retrying",
+                                        mode=mode,
+                                        model=candidate_model,
+                                        status=response.status_code,
+                                        attempt=attempt + 1,
+                                        delay=retry_delay,
+                                    )
+                                elif cand_idx + 1 < len(candidates):
+                                    logger.warning(
+                                        "llm_switching_fallback_model",
+                                        mode=mode,
+                                        failed_model=candidate_model,
+                                        next_model=candidates[cand_idx + 1],
+                                        status=response.status_code,
+                                    )
+                                    break
+                                else:
+                                    yield f"__ERROR__:{last_error}"
+                                    return
+                            elif cand_idx > 0 and response.status_code in (400, 404):
+                                logger.warning(
+                                    "llm_fallback_model_unavailable",
+                                    mode=mode,
+                                    model=candidate_model,
+                                    status=response.status_code,
+                                )
+                                break
+                            else:
+                                yield f"__ERROR__:{detail}"
+                                return
+                        else:
+                            stream_rate_limited = False
+                            async for line in response.aiter_lines():
+                                delta, err, done = _parse_stream_line(line, is_openai)
+                                if err:
+                                    if not emitted_any and "rate limit" in err.lower():
+                                        if cand_idx == 0:
+                                            last_error = err
+                                        stream_rate_limited = True
+                                        break
+                                    yield f"__ERROR__:{err}"
+                                    return
+                                if delta:
+                                    emitted_any = True
+                                    yield delta
+                                if done:
+                                    break
+
+                            if not stream_rate_limited:
+                                return
+
+                            if attempt + 1 < max_attempts:
+                                retry_delay = _retry_delay_seconds(attempt)
+                                should_retry = True
+                            elif cand_idx + 1 < len(candidates):
+                                break
+                            else:
+                                yield f"__ERROR__:{last_error}"
+                                return
+
+                    if should_retry and retry_delay > 0:
+                        await asyncio.sleep(retry_delay)
+
+        yield f"__ERROR__:{last_error}"
 
     except httpx.ConnectError:
         if mode == "local":
@@ -241,31 +356,51 @@ async def complete_chat(
     messages: list[dict],
     model: Optional[str] = None,
 ) -> str:
-    """Non-streaming chat completion — collects and returns full response."""
-    mode = settings.provider_mode
-    model = (model or settings.OLLAMA_MODEL or "").strip()
-    if not model:
-        raise ValueError("OLLAMA_MODEL is not configured.")
+    """Non-streaming chat completion — collects and returns full response with rate-limit retry."""
+    mode, primary_model, config_error = _resolve_chat_config(model)
+    if config_error:
+        raise ValueError(config_error)
 
-    if (mode == "cloud" or settings.is_openai_compatible) and not settings.effective_api_key:
-        if mode in PROVIDER_KEY_HINTS:
-            raise ValueError(f"API key missing for {mode}. {PROVIDER_KEY_HINTS[mode]}")
-
-    payload = _build_chat_payload(messages, model, stream=False)
+    candidates = _candidate_models(primary_model, mode)
+    last_error = f"Provider error ({mode})"
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(REQUEST_TIMEOUT, connect=15.0)) as client:
-            resp = await client.post(
-                settings.ollama_chat_url,
-                json=payload,
-                headers=settings.ollama_headers,
-            )
-            if resp.status_code >= 400:
-                raise RuntimeError(_extract_error_detail(resp.status_code, resp.content, model))
-            data = resp.json()
-            if settings.is_openai_compatible:
-                return data["choices"][0]["message"]["content"]
-            return data["message"]["content"]
+            for cand_idx, candidate_model in enumerate(candidates):
+                max_attempts = (1 + MAX_RATE_LIMIT_RETRIES) if cand_idx == 0 else 1
+                payload = _build_chat_payload(messages, candidate_model, stream=False)
+
+                for attempt in range(max_attempts):
+                    resp = await client.post(
+                        settings.ollama_chat_url,
+                        json=payload,
+                        headers=settings.ollama_headers,
+                    )
+                    if resp.status_code >= 400:
+                        detail = _extract_error_detail(resp.status_code, resp.content, candidate_model)
+                        if cand_idx == 0:
+                            last_error = detail
+
+                        if _is_retryable_status(resp.status_code):
+                            if attempt + 1 < max_attempts:
+                                await asyncio.sleep(
+                                    _retry_delay_seconds(attempt, resp.headers.get("retry-after"))
+                                )
+                                continue
+                            if cand_idx + 1 < len(candidates):
+                                break
+                            raise RuntimeError(last_error)
+
+                        if cand_idx > 0 and resp.status_code in (400, 404):
+                            break
+                        raise RuntimeError(detail)
+
+                    data = resp.json()
+                    if settings.is_openai_compatible:
+                        return data["choices"][0]["message"]["content"]
+                    return data["message"]["content"]
+
+        raise RuntimeError(last_error)
     except httpx.ConnectError:
         if mode == "local":
             raise RuntimeError("Cannot reach local Ollama. Start Ollama with `ollama serve` or check OLLAMA_BASE_URL.")

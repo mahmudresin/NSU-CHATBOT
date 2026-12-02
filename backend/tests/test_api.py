@@ -193,3 +193,91 @@ async def test_langchain_nsu_seed_and_teacher_retrieval(tmp_path, monkeypatch):
     grading_hits = await retriever.retrieve_context("What is the NSU grading policy for A grade?", top_k=4)
     assert len(grading_hits) >= 1
     assert any("93" in h["content"] or "Grading" in h["title"] for h in grading_hits)
+
+    # Unrelated general statistics/math queries must not pull in Proctor's Office
+    unrelated_hits = await retriever.retrieve_context(
+        "Explain the difference between Poisson & exponential distribution.",
+        top_k=4,
+    )
+    assert unrelated_hits == []
+
+
+@pytest.mark.anyio
+async def test_stream_chat_retries_on_429_and_succeeds(monkeypatch):
+    from app.core.config import settings
+    from app.services import ollama_service
+
+    monkeypatch.setattr(settings, "OLLAMA_MODE", "groq")
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setattr(settings, "OLLAMA_API_KEY", "test-key")
+
+    sleep_calls: list[float] = []
+
+    async def fake_sleep(delay: float) -> None:
+        sleep_calls.append(delay)
+
+    monkeypatch.setattr(ollama_service.asyncio, "sleep", fake_sleep)
+
+    attempts = 0
+
+    class _FakeStreamResp:
+        def __init__(self, status_code: int, lines: list[str] | None = None):
+            self.status_code = status_code
+            self.headers = {"retry-after": "1"}
+            self._lines = lines or []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def aread(self) -> bytes:
+            return b'{"error": {"message": "Rate limit reached"}}'
+
+        async def aiter_lines(self):
+            for line in self._lines:
+                yield line
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        def stream(self, method, url, json=None, headers=None):
+            nonlocal attempts
+            attempts += 1
+            if attempts <= 2:
+                return _FakeStreamResp(429)
+            return _FakeStreamResp(
+                200,
+                [
+                    'data: {"choices": [{"delta": {"content": "Poisson models counts"}, "finish_reason": null}]}',
+                    'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}',
+                    "data: [DONE]",
+                ],
+            )
+
+    monkeypatch.setattr(ollama_service.httpx, "AsyncClient", _FakeAsyncClient)
+
+    chunks = []
+    async for chunk in ollama_service.stream_chat([{"role": "user", "content": "Hi"}]):
+        chunks.append(chunk)
+
+    assert attempts == 3
+    assert len(sleep_calls) == 2
+    assert "".join(chunks) == "Poisson models counts"
+    assert not any(c.startswith("__ERROR__:") for c in chunks)
+
+
+def test_system_prompt_allows_general_academic_answers():
+    from app.services.language_service import build_system_prompt
+
+    prompt = build_system_prompt("en", study_mode=True, has_context=True)
+    assert "general academic" in prompt.lower()
+    assert "never invent nsu-specific" in prompt.lower()
