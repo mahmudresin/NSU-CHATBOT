@@ -1,10 +1,10 @@
-"""Document ingestion pipeline — URL and file processing with robots.txt & safety checks."""
+"""Document ingestion pipeline — URL and file processing with robots.txt, LangChain prep, & safety checks."""
 import hashlib
 import ipaddress
 import re
 import socket
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 import httpx
 import structlog
@@ -15,7 +15,31 @@ logger = structlog.get_logger()
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".html", ".htm"}
 UPLOAD_DIR = Path("./data/uploads")
 USER_AGENT = "NSU-AI-Bot/1.0"
-RESTRICTED_HOSTS = {"rds.northsouth.edu", "rds2.northsouth.edu", "rds3.northsouth.edu", "portal.northsouth.edu"}
+RESTRICTED_HOSTS = {
+    "rds.northsouth.edu",
+    "rds2.northsouth.edu",
+    "rds3.northsouth.edu",
+    "portal.northsouth.edu",
+    "apply.northsouth.edu",
+}
+
+NOISE_SELECTORS = [
+    "script",
+    "style",
+    "nav",
+    "footer",
+    "header",
+    "aside",
+    "noscript",
+    ".mega-menu-content",
+    ".submenu-banner-content",
+    ".submenu-items-content-wrapper",
+    ".navbar",
+    "#spinner",
+    ".breadcrumb",
+    ".cookie-banner",
+    ".social-links",
+]
 
 
 def validate_public_url(url: str) -> None:
@@ -63,24 +87,61 @@ def sanitize_text(text: str) -> str:
     return text.strip()
 
 
+def _format_tables_and_faculty_cards(target: BeautifulSoup, base_url: str = "") -> None:
+    """Convert NSU faculty cards and HTML tables into clean structured Markdown blocks."""
+    # Format www.northsouth.edu faculty cards (div.team-item)
+    for card in target.select("div.team-item"):
+        parts = [p.strip() for p in card.stripped_strings if p.strip()]
+        if not parts:
+            continue
+        heading = parts[0]
+        details = " | ".join(parts[1:])
+        link_tag = card.find("a", href=True)
+        profile_link = urljoin(base_url, link_tag["href"]) if (link_tag and base_url) else ""
+        block = f"\n### {heading}\n{details}"
+        if profile_link and "javascript:" not in profile_link.lower():
+            block += f"\nProfile: {profile_link}"
+        block += "\n"
+        card.replace_with(block)
+
+    # Format HTML tables (ECE people-list, grading scales, tuition fees, program lists)
+    for table in target.find_all("table"):
+        rows_out: list[str] = []
+        for tr in table.find_all("tr"):
+            cells = []
+            for cell in tr.find_all(["th", "td"]):
+                cell_text = " ".join(cell.stripped_strings)
+                if cell_text:
+                    cells.append(cell_text)
+            if cells:
+                rows_out.append(" | ".join(cells))
+        if rows_out:
+            table.replace_with("\n" + "\n".join(rows_out) + "\n")
+        else:
+            table.decompose()
+
+
 def extract_text_from_html(html: str, base_url: str = "") -> tuple[str, str]:
-    """Extract clean text and title from HTML content, preserving headings and structure."""
+    """Extract clean text and title from HTML content, preserving headings, tables, and faculty profiles."""
     soup = BeautifulSoup(html, "lxml")
 
     title = ""
     if soup.title:
         title = soup.title.get_text(strip=True)
 
-    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "noscript"]):
-        tag.decompose()
+    for selector in NOISE_SELECTORS:
+        for tag in soup.select(selector):
+            tag.decompose()
 
     main = soup.find("main") or soup.find("article") or soup.find("div", {"id": "content"}) or soup.body
     target = main if main else soup
 
+    _format_tables_and_faculty_cards(target, base_url=base_url)
+
     for h in target.find_all(["h1", "h2", "h3", "h4"]):
-        heading_text = h.get_text(strip=True)
+        heading_text = " ".join(h.stripped_strings)
         if heading_text:
-            h.string = f"\n## {heading_text}\n"
+            h.replace_with(f"\n## {heading_text}\n")
 
     text = sanitize_text(target.get_text(separator="\n", strip=True))
     return title or "NSU Document", text
@@ -109,10 +170,11 @@ async def fetch_url_content(url: str) -> tuple[str, str]:
         resp = await client.get(url)
         resp.raise_for_status()
 
-    content_type = resp.headers.get("content-type", "")
-    if "html" in content_type:
-        return extract_text_from_html(resp.text, url)
-    return "NSU Document", sanitize_text(resp.text)
+    content_type = resp.headers.get("content-type", "").lower()
+    decoded = resp.content.decode("utf-8", errors="replace")
+    if "html" in content_type or "<html" in decoded[:500].lower():
+        return extract_text_from_html(decoded, url)
+    return "NSU Document", sanitize_text(decoded)
 
 
 def extract_text_from_file(file_path: Path, filename: str) -> tuple[str, str]:

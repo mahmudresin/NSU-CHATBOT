@@ -9,7 +9,8 @@ from slowapi.errors import RateLimitExceeded
 import structlog
 
 from app.core.config import settings
-from app.database.db import init_db
+from app.database.db import init_db, AsyncSessionLocal
+from app.rag.seeder import ensure_knowledge_seeded
 from app.api import health, chat, feedback, documents, admin
 
 logger = structlog.get_logger()
@@ -22,6 +23,11 @@ async def lifespan(app: FastAPI):
     """Application startup and shutdown."""
     logger.info("nsu_ai_starting", mode=settings.OLLAMA_MODE, model=settings.OLLAMA_MODEL)
     await init_db()
+    try:
+        async with AsyncSessionLocal() as db:
+            await ensure_knowledge_seeded(db)
+    except Exception as e:
+        logger.warning("startup_knowledge_seed_skipped", error=str(e))
     yield
     logger.info("nsu_ai_shutdown")
 

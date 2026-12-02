@@ -1,16 +1,19 @@
 """
-RAG Vector Store — Lightweight numpy + JSON implementation.
-Replaces ChromaDB to avoid onnxruntime cp315 compatibility issues.
-Fully persistent: embeddings saved to disk as .npy + .json files.
+LangChain-powered RAG Vector Store & Hybrid Retriever.
+Uses langchain_text_splitters + langchain_core.documents.Document + BaseRetriever,
+backed by persistent numpy (.npy) + JSON metadata storage.
 """
+import hashlib
 import json
 import re
-import hashlib
-from pathlib import Path
 from typing import Optional
 import structlog
 
 import numpy as np
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
+from langchain_core.documents import Document as LCDocument
+from langchain_core.retrievers import BaseRetriever
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.config import settings
 
@@ -20,17 +23,31 @@ VECTOR_STORE_DIR = settings.data_dir / "vector_store"
 EMBEDDINGS_FILE = VECTOR_STORE_DIR / "embeddings.npy"
 METADATA_FILE = VECTOR_STORE_DIR / "metadata.json"
 
-TOP_K = 5
-MIN_RELEVANCE_SCORE = 0.30
+TOP_K = 6
+MIN_RELEVANCE_BGE = 0.26
+MIN_RELEVANCE_LIGHTWEIGHT = 0.14
+LIGHTWEIGHT_DIM = 512
+
+_TEXT_SPLITTER = RecursiveCharacterTextSplitter(
+    chunk_size=1100,
+    chunk_overlap=180,
+    separators=["\n## ", "\n### ", "\n\n", "\n", ". ", " ", ""],
+)
+
+_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+    "for", "from", "how", "i", "in", "is", "it", "me", "my", "of", "on",
+    "or", "please", "tell", "that", "the", "this", "to", "what", "when",
+    "where", "which", "who", "why", "with", "about", "nsu",
+}
 
 
 # ---------------------------------------------------------------------------
-# Embedding model (lazy loaded)
+# Embedding model (lazy loaded, with lightweight fallback)
 # ---------------------------------------------------------------------------
 
 _embedder = None
 _use_lightweight: Optional[bool] = None
-LIGHTWEIGHT_DIM = 512
 
 
 def _get_embedder():
@@ -125,21 +142,149 @@ def _save_store(embeddings: np.ndarray, metadata: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Text chunking
+# LangChain Document Splitting
 # ---------------------------------------------------------------------------
 
-def chunk_text(text: str, chunk_size: int = 400, overlap: int = 60) -> list[str]:
-    """Split text into overlapping word-boundary chunks."""
-    words = text.split()
-    chunks: list[str] = []
-    start = 0
-    while start < len(words):
-        end = min(start + chunk_size, len(words))
-        chunks.append(" ".join(words[start:end]))
-        if end == len(words):
-            break
-        start += chunk_size - overlap
-    return chunks
+def chunk_text(text: str, chunk_size: int = 1100, overlap: int = 180) -> list[str]:
+    """Split text into structure-aware chunks using LangChain's RecursiveCharacterTextSplitter."""
+    if not (text or "").strip():
+        return []
+    if chunk_size == 1100 and overlap == 180:
+        return [c.strip() for c in _TEXT_SPLITTER.split_text(text) if c.strip()]
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=overlap,
+        separators=["\n## ", "\n### ", "\n\n", "\n", ". ", " ", ""],
+    )
+    return [c.strip() for c in splitter.split_text(text) if c.strip()]
+
+
+def build_langchain_documents(
+    document_id: int,
+    title: str,
+    content: str,
+    source_url: Optional[str] = None,
+    category: str = "general",
+    section: Optional[str] = None,
+) -> list[LCDocument]:
+    """Build LangChain Document objects with normalized metadata for indexing."""
+    raw_doc = LCDocument(
+        page_content=content,
+        metadata={
+            "document_id": document_id,
+            "title": title,
+            "source_url": source_url or "",
+            "category": category,
+            "section": section or "",
+        },
+    )
+    split_docs = _TEXT_SPLITTER.split_documents([raw_doc])
+    result: list[LCDocument] = []
+    for i, doc in enumerate(split_docs):
+        text = doc.page_content.strip()
+        if not text:
+            continue
+        doc.metadata["chunk_index"] = i
+        # Prefix title into embedded content for stronger document/department context
+        doc.page_content = text
+        result.append(doc)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# LangChain Hybrid Retriever
+# ---------------------------------------------------------------------------
+
+def _extract_query_terms(query: str) -> list[str]:
+    words = re.findall(r"[\w\u0980-\u09FF]{2,}", (query or "").lower())
+    filtered = [w for w in words if w not in _STOP_WORDS]
+    return filtered or words
+
+
+def _keyword_overlap_score(query: str, query_terms: list[str], meta: dict) -> float:
+    if not query_terms:
+        return 0.0
+    haystack = f"{meta.get('title', '')} {meta.get('category', '')} {meta.get('text', '')}".lower()
+    hits = sum(1 for t in query_terms if t in haystack)
+    ratio = hits / len(query_terms)
+
+    # Extra exact multi-word / teacher-initial boost (e.g. "mamun molla", "mla", "mtn")
+    normalized_q = re.sub(r"\s+", " ", (query or "").lower()).strip()
+    if len(normalized_q) >= 4 and normalized_q in haystack:
+        ratio = min(1.0, ratio + 0.35)
+    return ratio
+
+
+class NSULangChainRetriever(BaseRetriever):
+    """LangChain BaseRetriever combining dense/hashed vector similarity with keyword overlap."""
+
+    k: int = TOP_K
+    max_chunks_per_doc: int = 2
+
+    def _get_relevant_documents(
+        self,
+        query: str,
+        *,
+        run_manager: CallbackManagerForRetrieverRun,
+    ) -> list[LCDocument]:
+        embeddings, metadata = _load_store()
+        if embeddings is None or len(metadata) == 0:
+            return []
+
+        try:
+            query_vec = embed_texts([query])[0]
+            if embeddings.shape[1] != query_vec.shape[0]:
+                logger.warning(
+                    "embedding_dim_mismatch_reindex_needed",
+                    stored_dim=embeddings.shape[1],
+                    query_dim=query_vec.shape[0],
+                )
+                return []
+
+            semantic_scores = embeddings @ query_vec
+            query_terms = _extract_query_terms(query)
+            using_lightweight = bool(_use_lightweight)
+            sem_weight = 0.60 if using_lightweight else 0.78
+            kw_weight = 1.0 - sem_weight
+            min_score = MIN_RELEVANCE_LIGHTWEIGHT if using_lightweight else MIN_RELEVANCE_BGE
+
+            scored_indices: list[tuple[int, float]] = []
+            for idx in range(len(metadata)):
+                sem = max(0.0, float(semantic_scores[idx]))
+                kw = _keyword_overlap_score(query, query_terms, metadata[idx])
+                hybrid = sem_weight * sem + kw_weight * kw
+                if hybrid >= min_score or kw >= 0.65:
+                    scored_indices.append((idx, hybrid))
+
+            scored_indices.sort(key=lambda item: item[1], reverse=True)
+
+            docs: list[LCDocument] = []
+            doc_counts: dict[int, int] = {}
+            for idx, score in scored_indices:
+                meta = metadata[idx]
+                doc_id = meta["document_id"]
+                if doc_counts.get(doc_id, 0) >= self.max_chunks_per_doc:
+                    continue
+                doc_counts[doc_id] = doc_counts.get(doc_id, 0) + 1
+                docs.append(
+                    LCDocument(
+                        page_content=meta["text"],
+                        metadata={
+                            "document_id": doc_id,
+                            "title": meta["title"],
+                            "source_url": meta.get("source_url") or None,
+                            "category": meta.get("category", "general"),
+                            "section": meta.get("section") or None,
+                            "score": round(score, 3),
+                        },
+                    )
+                )
+                if len(docs) >= self.k:
+                    break
+            return docs
+        except Exception as e:
+            logger.warning("rag_retrieval_failed", error=str(e))
+            return []
 
 
 # ---------------------------------------------------------------------------
@@ -154,27 +299,34 @@ async def ingest_document(
     category: str = "general",
     section: Optional[str] = None,
 ) -> int:
-    """Chunk content, embed, and append to the vector store. Returns chunk count."""
-    # Remove existing chunks for this document first
+    """Chunk content with LangChain, embed, and append to the vector store. Returns chunk count."""
     await delete_document_chunks(document_id)
 
-    chunks = chunk_text(content)
-    if not chunks:
+    lc_docs = build_langchain_documents(
+        document_id=document_id,
+        title=title,
+        content=content,
+        source_url=source_url,
+        category=category,
+        section=section,
+    )
+    if not lc_docs:
         return 0
 
-    new_embeddings = embed_texts(chunks)  # (N, dim)
+    texts_to_embed = [f"{title}\n{d.page_content}" for d in lc_docs]
+    new_embeddings = embed_texts(texts_to_embed)
 
     new_meta = [
         {
-            "document_id": document_id,
-            "title": title,
-            "source_url": source_url or "",
-            "category": category,
-            "section": section or "",
-            "chunk_index": i,
-            "text": chunk,
+            "document_id": d.metadata["document_id"],
+            "title": d.metadata["title"],
+            "source_url": d.metadata["source_url"],
+            "category": d.metadata["category"],
+            "section": d.metadata["section"],
+            "chunk_index": d.metadata["chunk_index"],
+            "text": d.page_content,
         }
-        for i, chunk in enumerate(chunks)
+        for d in lc_docs
     ]
 
     existing_emb, existing_meta = _load_store()
@@ -187,62 +339,25 @@ async def ingest_document(
         combined_meta = new_meta
 
     _save_store(combined_emb, combined_meta)
-    logger.info("document_ingested", doc_id=document_id, chunks=len(chunks))
-    return len(chunks)
+    logger.info("document_ingested", doc_id=document_id, chunks=len(lc_docs))
+    return len(lc_docs)
 
 
 async def retrieve_context(query: str, top_k: int = TOP_K) -> list[dict]:
-    """Semantic search over the vector store. Returns ranked chunks."""
-    embeddings, metadata = _load_store()
-    if embeddings is None or len(metadata) == 0:
-        return []
-
-    try:
-        query_vec = embed_texts([query])[0]  # (dim,)
-        if embeddings.shape[1] != query_vec.shape[0]:
-            logger.warning(
-                "embedding_dim_mismatch_reindex_needed",
-                stored_dim=embeddings.shape[1],
-                query_dim=query_vec.shape[0],
-            )
-            return []
-
-        # Cosine similarity (embeddings are already L2-normalized)
-        scores = embeddings @ query_vec  # (N,)
-
-        # Get top-k indices
-        k = min(top_k, len(scores))
-        top_indices = np.argpartition(scores, -k)[-k:]
-        top_indices = top_indices[np.argsort(scores[top_indices])[::-1]]
-
-        results = []
-        seen_docs: set[int] = set()
-        for idx in top_indices:
-            score = float(scores[idx])
-            if score < MIN_RELEVANCE_SCORE:
-                continue
-            meta = metadata[idx]
-            doc_id = meta["document_id"]
-
-            # Deduplicate by document (keep best chunk per doc)
-            if doc_id in seen_docs:
-                continue
-            seen_docs.add(doc_id)
-
-            results.append({
-                "content": meta["text"],
-                "title": meta["title"],
-                "source_url": meta["source_url"] or None,
-                "category": meta["category"],
-                "section": meta["section"] or None,
-                "score": round(score, 3),
-            })
-
-        return results
-
-    except Exception as e:
-        logger.warning("rag_retrieval_failed", error=str(e))
-        return []
+    """Hybrid semantic + keyword search via LangChain NSULangChainRetriever."""
+    retriever = NSULangChainRetriever(k=top_k)
+    lc_docs = retriever.invoke(query)
+    return [
+        {
+            "content": d.page_content,
+            "title": d.metadata["title"],
+            "source_url": d.metadata.get("source_url"),
+            "category": d.metadata.get("category", "general"),
+            "section": d.metadata.get("section"),
+            "score": d.metadata.get("score", 0.0),
+        }
+        for d in lc_docs
+    ]
 
 
 async def delete_document_chunks(document_id: int) -> None:
@@ -253,7 +368,7 @@ async def delete_document_chunks(document_id: int) -> None:
 
     keep = [i for i, m in enumerate(metadata) if m["document_id"] != document_id]
     if len(keep) == len(metadata):
-        return  # nothing to delete
+        return
 
     if keep:
         new_emb = embeddings[np.array(keep)]
