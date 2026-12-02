@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# Create non-root user (required by Hugging Face Spaces, uid=1000)
+# Create non-root user (uid=1000)
 RUN useradd -m -u 1000 user
 
 ENV HOME=/home/user \
@@ -11,12 +11,16 @@ ENV HOME=/home/user \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY --chown=user:user . .
-
-RUN mkdir -p /app/data/uploads /app/data/vector_store /home/user/.cache/huggingface && \
+# Support both repo-root Docker context (Render default) and backend/ Docker context
+COPY . /tmp/src
+RUN if [ -f /tmp/src/backend/requirements.txt ]; then \
+        cp -a /tmp/src/backend/. /app/; \
+    else \
+        cp -a /tmp/src/. /app/; \
+    fi && \
+    rm -rf /tmp/src /app/venv /app/.venv /app/.env /app/*.db /app/data && \
+    pip install --no-cache-dir -r /app/requirements.txt && \
+    mkdir -p /app/data/uploads /app/data/vector_store /home/user/.cache/huggingface && \
     chown -R user:user /app /home/user/.cache
 
 USER user
