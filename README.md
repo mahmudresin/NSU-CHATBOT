@@ -3,9 +3,6 @@
 > A bilingual AI student assistant for North South University (NSU) students in Bangladesh.
 > Ask questions in **বাংলা**, **English**, or **Banglish**.
 
-> ⚠️ **Disclaimer:** NSU AI is an independent student project and is **not** affiliated with or endorsed by North South University unless formal permission is obtained. Always verify important information from official NSU sources.
-
----
 
 ## 🚀 Quick Start
 
@@ -52,25 +49,6 @@ cd frontend
 copy .env.local.example .env.local
 npm install
 npm run dev
-```
-
-Frontend: **http://localhost:3000**  |  Admin: **http://localhost:3000/admin**
-
----
-
-## ⚙️ Configuration
-
-### Backend `.env`
-
-```env
-OLLAMA_MODE=local                     # "local" or "cloud"
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_API_KEY=                       # Cloud API key — NEVER commit!
-OLLAMA_MODEL=llama3                   # Must be installed: ollama pull llama3
-EMBEDDING_MODEL=BAAI/bge-m3           # Multilingual Bangla+English embeddings
-DATABASE_URL=sqlite:///./nsu_ai.db
-ADMIN_API_KEY=change_this_before_deploying
-CORS_ORIGINS=http://localhost:3000
 ```
 
 ### Recommended Models for Bangla Support
@@ -141,7 +119,7 @@ cd backend && venv\Scripts\activate && pytest tests/ -v
 
 ## 🌐 Admin Panel
 
-1. Go to `http://localhost:3000/admin`
+1. Go to (https://nsu-chatbot.vercel.app/chat)
 2. Enter your `ADMIN_API_KEY`
 3. Ingest NSU URLs or upload documents
 4. Monitor AI connectivity and chunk counts
