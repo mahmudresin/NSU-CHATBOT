@@ -11,9 +11,6 @@ ENV HOME=/home/user \
 
 WORKDIR /app
 
-# Install CPU-only PyTorch first to avoid multi-GB CUDA downloads on free CPU Spaces
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
