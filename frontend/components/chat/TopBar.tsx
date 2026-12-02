@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Menu,
@@ -127,15 +128,20 @@ export function TopBar() {
           />
         </button>
 
-        {/* Quick menu pill (NSU / YM style avatar) */}
+        {/* Quick menu pill with NSU logo */}
         <div className="relative">
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="flex items-center gap-1 pl-1 pr-2 py-1 rounded-full hover:bg-white/80 dark:hover:bg-muted transition-colors"
+            className="flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full hover:bg-white/80 dark:hover:bg-muted transition-colors"
             title={health?.ollama_connected ? "AI Connected" : "AI Disconnected"}
           >
-            <span className="w-8 h-8 rounded-full bg-[#0B2259] text-white text-xs font-bold flex items-center justify-center shadow-sm">
-              NSU
+            <span className="relative w-10 h-10 rounded-xl bg-white border border-[#DCE8FA] dark:border-border flex items-center justify-center overflow-hidden shadow-sm">
+              <Image
+                src="/brand/nsu-logo.png"
+                alt="NSU"
+                fill
+                className="object-contain p-0.5"
+              />
             </span>
             <ChevronDown size={13} className="text-[#475E87] dark:text-muted-foreground" />
           </button>

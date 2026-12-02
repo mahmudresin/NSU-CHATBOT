@@ -65,8 +65,8 @@ export function MessageBubble({ message, conversationId, isLast, onRegenerate }:
             <User size={15} className="text-muted-foreground" />
           </div>
         ) : (
-          <div className="w-10 h-10 rounded-full bg-white dark:bg-card border border-primary/20 flex items-center justify-center overflow-hidden shadow-sm">
-            <Image src="/brand/nsu-logo.png" alt="NSU AI" width={36} height={36} className="object-contain scale-110" />
+          <div className="w-11 h-11 rounded-2xl bg-white dark:bg-card border border-primary/20 flex items-center justify-center overflow-hidden shadow-sm p-1">
+            <Image src="/brand/nsu-logo.png" alt="NSU AI" width={38} height={38} className="object-contain" />
           </div>
         )}
       </div>

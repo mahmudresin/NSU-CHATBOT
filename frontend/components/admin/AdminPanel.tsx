@@ -151,8 +151,8 @@ export function AdminPanel() {
         >
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
-              <div className="relative w-24 h-24">
-                <Image src="/brand/nsu-logo.png" alt="NSU Logo" fill className="object-contain scale-110" />
+              <div className="relative w-28 h-28 rounded-2xl bg-white p-2 shadow-sm border border-border">
+                <Image src="/brand/nsu-logo.png" alt="NSU Logo" fill className="object-contain p-1" />
               </div>
             </div>
             <h1 className="text-2xl font-semibold">NSU AI Admin</h1>
@@ -204,8 +204,8 @@ export function AdminPanel() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="border-b border-border bg-background/90 backdrop-blur-sm px-6 py-4 flex items-center gap-4">
-        <div className="relative w-12 h-12">
-          <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain scale-110" />
+        <div className="relative w-14 h-14 rounded-xl bg-white p-1 border border-border flex-shrink-0">
+          <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain p-0.5" />
         </div>
         <div>
           <h1 className="font-semibold text-sm">NSU AI Admin</h1>

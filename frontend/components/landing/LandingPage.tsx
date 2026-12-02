@@ -374,12 +374,12 @@ export default function LandingPage() {
           <div className="flex items-center gap-4 md:gap-6">
             {/* Official NSU Logo + Text */}
             <Link href="/" className="flex items-center gap-3 group">
-              <div className="relative w-16 h-16 flex-shrink-0">
+              <div className="relative w-20 h-20 flex-shrink-0">
                 <Image
                   src="/brand/nsu-logo.png"
                   alt="North South University Logo"
                   fill
-                  className="object-contain scale-110"
+                  className="object-contain"
                   priority
                 />
               </div>
@@ -675,8 +675,8 @@ export default function LandingPage() {
       <footer className="bg-[#0A2259] text-white/90 px-6 md:px-12 py-8">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-white p-0.5 relative flex-shrink-0">
-              <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain scale-110" />
+            <div className="w-14 h-14 rounded-2xl bg-white p-1 relative flex-shrink-0">
+              <Image src="/brand/nsu-logo.png" alt="NSU" fill className="object-contain p-0.5" />
             </div>
             <div>
               <div className="text-sm font-bold tracking-wide">NSU AI WINGMAN</div>

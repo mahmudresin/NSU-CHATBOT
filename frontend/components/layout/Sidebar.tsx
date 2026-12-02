@@ -165,12 +165,12 @@ export function Sidebar() {
       {/* Top University Brand */}
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 pb-3">
         <Link href="/" className="flex items-center gap-3 group">
-          <div className="relative w-12 h-12 flex-shrink-0 rounded-full bg-white p-0.5 overflow-hidden shadow-md">
+          <div className="relative w-14 h-14 flex-shrink-0 rounded-2xl bg-white p-1 overflow-hidden shadow-md">
             <Image
               src="/brand/nsu-logo.png"
               alt="NSU Logo"
               fill
-              className="object-contain scale-110"
+              className="object-contain p-0.5"
               priority
             />
           </div>
