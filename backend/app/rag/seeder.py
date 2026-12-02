@@ -1,6 +1,6 @@
 """Auto-seeder for scraped NSU public knowledge base on startup / cold start."""
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import structlog
 from sqlalchemy import select, func
@@ -67,7 +67,7 @@ async def ensure_knowledge_seeded(db: AsyncSession) -> int:
         doc.chunk_count = chunk_count
         doc.status = "indexed"
         doc.error_message = None
-        doc.last_verified_at = datetime.utcnow()
+        doc.last_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
         seeded += 1
 
     await db.commit()

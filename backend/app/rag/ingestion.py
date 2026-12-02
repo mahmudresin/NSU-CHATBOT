@@ -133,7 +133,11 @@ def extract_text_from_html(html: str, base_url: str = "") -> tuple[str, str]:
         for tag in soup.select(selector):
             tag.decompose()
 
-    main = soup.find("main") or soup.find("article") or soup.find("div", {"id": "content"}) or soup.body
+    main = None
+    for candidate in (soup.find("main"), soup.find("article"), soup.find("div", {"id": "content"})):
+        if candidate is not None and len(candidate.get_text(" ", strip=True)) >= 250:
+            main = candidate
+            break
     target = main if main else soup
 
     _format_tables_and_faculty_cards(target, base_url=base_url)

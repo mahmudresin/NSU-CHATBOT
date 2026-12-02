@@ -63,13 +63,16 @@ def _get_embedder():
         try:
             from sentence_transformers import SentenceTransformer
             model_name = settings.EMBEDDING_MODEL
-            logger.info("loading_embedding_model", model=model_name)
-            _embedder = SentenceTransformer(model_name)
+            logger.info("loading_embedding_model", model=model_name, mode=mode)
+            if mode == "auto":
+                _embedder = SentenceTransformer(model_name, local_files_only=True)
+            else:
+                _embedder = SentenceTransformer(model_name)
             _use_lightweight = False
-        except ImportError:
+        except Exception as e:
             if mode == "local":
                 raise
-            logger.info("sentence_transformers_unavailable_using_lightweight_embeddings")
+            logger.info("using_lightweight_embeddings_fallback", reason=str(e))
             _use_lightweight = True
             return None
     return _embedder

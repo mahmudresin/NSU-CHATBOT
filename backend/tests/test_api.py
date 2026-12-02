@@ -160,3 +160,36 @@ def test_vercel_tmp_paths(monkeypatch):
     assert s.is_vercel is True
     assert str(s.data_dir).replace("\\", "/") == "/tmp/nsu_ai_data"
     assert s.effective_database_url == "sqlite:////tmp/nsu_ai.db"
+
+
+@pytest.mark.anyio
+async def test_langchain_nsu_seed_and_teacher_retrieval(tmp_path, monkeypatch):
+    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+    from app.database.db import Base
+    from app.rag import retriever
+    from app.rag.seeder import ensure_knowledge_seeded
+
+    monkeypatch.setattr(retriever, "VECTOR_STORE_DIR", tmp_path / "vec")
+    monkeypatch.setattr(retriever, "EMBEDDINGS_FILE", tmp_path / "vec" / "embeddings.npy")
+    monkeypatch.setattr(retriever, "METADATA_FILE", tmp_path / "vec" / "metadata.json")
+    monkeypatch.setattr(retriever, "_use_lightweight", True)
+
+    db_url = f"sqlite+aiosqlite:///{(tmp_path / 'test_seed.db').as_posix()}"
+    engine = create_async_engine(db_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with Session() as db:
+        seeded = await ensure_knowledge_seeded(db)
+    await engine.dispose()
+
+    assert seeded >= 40
+
+    hits = await retriever.retrieve_context("Who is Dr. Mohammad Abdul Matin mtn ECE Chair?", top_k=4)
+    assert len(hits) >= 1
+    assert any("Matin" in h["content"] for h in hits)
+
+    grading_hits = await retriever.retrieve_context("What is the NSU grading policy for A grade?", top_k=4)
+    assert len(grading_hits) >= 1
+    assert any("93" in h["content"] or "Grading" in h["title"] for h in grading_hits)
