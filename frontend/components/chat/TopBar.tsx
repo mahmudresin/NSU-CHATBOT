@@ -1,7 +1,16 @@
 "use client";
 
-import React from "react";
-import { Menu, GraduationCap, Eraser } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  Menu,
+  GraduationCap,
+  Eraser,
+  Search,
+  ChevronDown,
+  ShieldCheck,
+  Home,
+} from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
@@ -17,6 +26,20 @@ export function TopBar() {
     health,
   } = useAppStore();
   const conv = activeConversation();
+  const [searchText, setSearchText] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const handleClear = () => {
     if (!conv || conv.messages.length === 0) return;
@@ -24,70 +47,133 @@ export function TopBar() {
     toast({ title: "Conversation cleared" });
   };
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchText.trim();
+    if (!q) return;
+    window.dispatchEvent(new CustomEvent("nsu-ai-send", { detail: q }));
+    setSearchText("");
+    inputRef.current?.blur();
+  };
+
   return (
-    <header className="flex items-center gap-3 px-4 py-3 border-b border-border bg-background/90 backdrop-blur-sm flex-shrink-0">
+    <header className="relative z-20 flex items-center gap-3 px-4 md:px-6 py-3 flex-shrink-0 bg-white/55 dark:bg-card/70 backdrop-blur-md border-b border-[#DCE8FA]/70 dark:border-border">
       <button
         onClick={() => setSidebarOpen(!sidebarOpen)}
-        className="p-2 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+        className="p-2 rounded-xl hover:bg-[#E7F0FD] dark:hover:bg-muted transition-colors text-[#0E245E] dark:text-foreground"
         aria-label="Toggle sidebar"
       >
         <Menu size={18} />
       </button>
 
-      <div className="flex-1 min-w-0">
-        <h1 className="text-sm font-medium text-foreground truncate">
-          {conv ? conv.title : "NSU AI Wingman"}
-        </h1>
-        {conv && conv.messages.length > 0 && (
-          <div className="text-xs text-muted-foreground">
-            {conv.messages.length} message{conv.messages.length !== 1 ? "s" : ""}
-          </div>
-        )}
-      </div>
+      {/* Search pill matching reference */}
+      <form
+        onSubmit={handleSearchSubmit}
+        className="flex-1 max-w-md flex items-center gap-2.5 bg-white/95 dark:bg-background border border-[#DCE8FA] dark:border-border rounded-full px-3.5 py-1.5 shadow-[0_2px_10px_rgba(14,36,94,0.04)] focus-within:border-[#1689D8] transition-colors"
+      >
+        <Search size={15} className="text-[#5B7299] dark:text-muted-foreground flex-shrink-0" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          placeholder="Search anything about NSU..."
+          className="flex-1 bg-transparent text-xs sm:text-sm text-[#0E245E] dark:text-foreground placeholder:text-[#7E92B5] dark:placeholder:text-muted-foreground outline-none min-w-0"
+        />
+        <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-medium text-[#5B7299] dark:text-muted-foreground bg-[#EEF4FE] dark:bg-muted border border-[#DCE8FA] dark:border-border rounded-md flex-shrink-0">
+          Ctrl + K
+        </kbd>
+      </form>
 
+      {/* Active chat indicator on wider screens */}
       {conv && conv.messages.length > 0 && (
-        <button
-          onClick={handleClear}
-          className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-          title="Clear conversation"
-          aria-label="Clear conversation"
-        >
-          <Eraser size={15} />
-        </button>
+        <div className="hidden xl:flex items-center gap-2 min-w-0 max-w-[200px] px-2">
+          <span className="text-xs font-medium text-[#475E87] dark:text-muted-foreground truncate">
+            {conv.title}
+          </span>
+        </div>
       )}
 
-      <button
-        onClick={() => setStudyMode(!studyMode)}
-        className={cn(
-          "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors",
-          studyMode
-            ? "bg-primary/10 text-primary hover:bg-primary/20"
-            : "bg-muted text-muted-foreground hover:bg-muted/80"
+      <div className="ml-auto flex items-center gap-2">
+        {conv && conv.messages.length > 0 && (
+          <button
+            onClick={handleClear}
+            className="p-2 rounded-full hover:bg-[#E7F0FD] dark:hover:bg-muted text-[#5B7299] hover:text-[#0E245E] dark:text-muted-foreground transition-colors"
+            title="Clear conversation"
+            aria-label="Clear conversation"
+          >
+            <Eraser size={15} />
+          </button>
         )}
-        title="Toggle Study Mode"
-      >
-        <GraduationCap size={13} />
-        <span className="hidden sm:inline">{studyMode ? "Study Mode" : "Study"}</span>
-      </button>
 
-      <div
-        className={cn(
-          "flex items-center gap-1.5 text-xs",
-          health?.ollama_connected ? "text-green-600 dark:text-green-400" : "text-red-500"
-        )}
-        title={health?.ollama_connected ? "AI Connected" : health?.message || "Disconnected"}
-      >
-        <div
+        {/* Study Mode pill matching reference */}
+        <button
+          onClick={() => setStudyMode(!studyMode)}
           className={cn(
-            "w-2 h-2 rounded-full",
-            health?.ollama_connected
-              ? "bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.6)]"
-              : "bg-red-500"
+            "flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all shadow-sm",
+            studyMode
+              ? "bg-white dark:bg-primary/15 border-[#B7D4FB] dark:border-primary/40 text-[#0E245E] dark:text-primary"
+              : "bg-white/80 dark:bg-muted border-[#DCE8FA] dark:border-border text-[#5B7299] dark:text-muted-foreground hover:text-[#0E245E]"
           )}
-        />
-        <span className="hidden lg:inline text-xs text-muted-foreground">
-          {health?.ollama_connected ? "Online" : "Offline"}
-        </span>
+          title="Toggle Study Mode"
+        >
+          <GraduationCap size={14} className="text-[#0E245E] dark:text-primary" />
+          <span className="hidden sm:inline">Study Mode</span>
+          <span
+            className={cn(
+              "w-2 h-2 rounded-full transition-colors",
+              studyMode ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]" : "bg-slate-300 dark:bg-slate-600"
+            )}
+          />
+        </button>
+
+        {/* Quick menu pill (NSU / YM style avatar) */}
+        <div className="relative">
+          <button
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="flex items-center gap-1 pl-1 pr-2 py-1 rounded-full hover:bg-white/80 dark:hover:bg-muted transition-colors"
+            title={health?.ollama_connected ? "AI Connected" : "AI Disconnected"}
+          >
+            <span className="w-8 h-8 rounded-full bg-[#0B2259] text-white text-xs font-bold flex items-center justify-center shadow-sm">
+              NSU
+            </span>
+            <ChevronDown size={13} className="text-[#475E87] dark:text-muted-foreground" />
+          </button>
+
+          {menuOpen && (
+            <div
+              onMouseLeave={() => setMenuOpen(false)}
+              className="absolute right-0 mt-1.5 w-44 rounded-xl bg-white dark:bg-card border border-[#DCE8FA] dark:border-border shadow-lg py-1.5 z-50 text-xs"
+            >
+              <Link
+                href="/"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2 text-[#0E245E] dark:text-foreground hover:bg-[#EEF4FE] dark:hover:bg-muted transition-colors"
+              >
+                <Home size={13} />
+                Landing Page
+              </Link>
+              <Link
+                href="/admin"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2 text-[#0E245E] dark:text-foreground hover:bg-[#EEF4FE] dark:hover:bg-muted transition-colors"
+              >
+                <ShieldCheck size={13} />
+                Knowledge Admin
+              </Link>
+              <div className="my-1 border-t border-[#EEF4FE] dark:border-border" />
+              <div className="px-3.5 py-1.5 flex items-center gap-2 text-[11px] text-[#5B7299] dark:text-muted-foreground">
+                <span
+                  className={cn(
+                    "w-2 h-2 rounded-full",
+                    health?.ollama_connected ? "bg-emerald-500" : "bg-red-500"
+                  )}
+                />
+                {health?.ollama_connected ? "Online" : "Offline"}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

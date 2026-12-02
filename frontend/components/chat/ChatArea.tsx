@@ -158,6 +158,17 @@ export function ChatArea() {
     setIsGenerating(false);
   }, []);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail?.trim()) {
+        handleSend(detail.trim());
+      }
+    };
+    window.addEventListener("nsu-ai-send", handler);
+    return () => window.removeEventListener("nsu-ai-send", handler);
+  }, [handleSend]);
+
   const handleRegenerate = useCallback(async () => {
     if (!conv || conv.messages.length < 1) return;
     // Find last user message
@@ -170,11 +181,23 @@ export function ChatArea() {
   const showBanner = health && !health.ollama_connected;
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="relative flex flex-col h-full bg-gradient-to-br from-[#F3F8FF] via-[#F9FBFF] to-[#EAF2FE] dark:from-[#081126] dark:via-[#0A1632] dark:to-[#081126] overflow-hidden">
+      {/* Subtle bottom-corner decorative ocean waves */}
+      <svg
+        viewBox="0 0 1440 90"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute bottom-0 left-0 w-full h-14 z-0 opacity-85 dark:opacity-25"
+        aria-hidden="true"
+      >
+        <path d="M0,90 L0,45 C180,85 380,65 560,90 Z" fill="#8CC5F8" fillOpacity="0.45" />
+        <path d="M980,90 C1160,65 1300,35 1440,12 L1440,90 Z" fill="#0B2259" fillOpacity="0.85" />
+        <path d="M860,90 C1060,72 1260,55 1440,36 L1440,90 Z" fill="#2A8AE2" fillOpacity="0.45" />
+      </svg>
+
       <TopBar />
       {showBanner && <ConnectionBanner message={health?.message} mode={health?.ollama_mode} />}
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="relative z-10 flex-1 overflow-y-auto">
         {showWelcome ? (
           <WelcomeScreen onSend={handleSend} />
         ) : (
