@@ -98,8 +98,7 @@ Start the server:
 python run.py
 ```
 
-- Backend: http://localhost:8000
-- API documentation: http://localhost:8000/api/docs
+- Backend: https://nsu-chatbot-a2by.onrender.com/
 
 ### 4. Set up the frontend
 
@@ -123,7 +122,7 @@ npm install
 npm run dev
 ```
 
-Frontend: http://localhost:3000
+Frontend: https://nsu-chatbot.vercel.app
 
 ### Windows start scripts
 
@@ -181,8 +180,8 @@ NSU-CHATBOT/
 
 ## Admin Panel
 
-1. Open http://localhost:3000/admin (or `/admin` on your deployed frontend).
-2. Enter your `ADMIN_API_KEY`.
+1. Open https://nsu-chatbot.vercel.app/admin
+2. Enter your `ADMIN_API_KEY`. (secret)
 3. Ingest NSU web pages by URL, or upload documents.
 4. Check AI connectivity and knowledge base chunk counts.
 
